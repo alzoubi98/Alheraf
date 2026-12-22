@@ -66,6 +66,7 @@ public struct SheetLayout: Codable, Equatable, Sendable, Identifiable {
 public struct CutResult: Codable, Equatable, Sendable {
     public var layouts: [SheetLayout]
     public var unplaced: [CutPart]        // قطع لا تتسع في أي لوح
+    public init(layouts: [SheetLayout], unplaced: [CutPart]) { self.layouts = layouts; self.unplaced = unplaced }
     public var sheetsUsed: Int { layouts.count }
     public var usedArea: Double { layouts.reduce(0) { $0 + $1.usedArea } }
     public var totalArea: Double { layouts.reduce(0) { $0 + $1.totalArea } }
