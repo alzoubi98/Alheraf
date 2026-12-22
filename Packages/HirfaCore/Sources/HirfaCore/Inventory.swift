@@ -16,6 +16,7 @@ public struct StockEntry: Codable, Equatable, Sendable, Identifiable {
 public struct MaterialRequirement: Equatable, Sendable {
     public var name: String
     public var needed: Double
+    public init(name: String, needed: Double) { self.name = name; self.needed = needed }
 }
 
 public struct StockComparison: Equatable, Sendable {

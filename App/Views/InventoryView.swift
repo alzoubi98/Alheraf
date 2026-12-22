@@ -10,10 +10,15 @@ struct InventoryView: View {
     @State private var showNew = false
     @State private var adjust: (item: InventoryItem, add: Bool)?
 
+    private var totalValueText: String {
+        let entries: [StockEntry] = items.map { $0.entry }
+        return money(InventoryLogic.totalValue(entries), Prefs.currency)
+    }
+
     var body: some View {
         List {
             Section {
-                HStack { Text("قيمة المخزون"); Spacer(); Text(money(InventoryLogic.totalValue(items.map(\.entry)), Prefs.currency)).bold() }
+                HStack { Text("قيمة المخزون"); Spacer(); Text(totalValueText).bold() }
                 let low = InventoryLogic.lowStock(items.map(\.entry))
                 if !low.isEmpty {
                     Label("مواد منخفضة: " + low.map(\.name).joined(separator: "، "), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote)
@@ -66,8 +71,17 @@ struct ItemForm: View {
     @Environment(\.modelContext) private var ctx
     @Environment(\.dismiss) private var dismiss
     let item: InventoryItem?
-    @State private var name = "", type = "", supplier = "", notes = "", unit = "لوح"
-    @State private var l = 0.0, w = 0.0, t = 0.0, q = 0.0, price = 0.0, low = 0.0
+    @State private var name = ""
+    @State private var type = ""
+    @State private var supplier = ""
+    @State private var notes = ""
+    @State private var unit = "لوح"
+    @State private var l = 0.0
+    @State private var w = 0.0
+    @State private var t = 0.0
+    @State private var q = 0.0
+    @State private var price = 0.0
+    @State private var low = 0.0
 
     var body: some View {
         NavigationStack {
@@ -141,8 +155,8 @@ struct AdjustForm: View {
             item.quantity = e.quantity
             ctx.insert(StockMovement(itemName: item.name, delta: isAdd ? amount : -amount, reason: reason.isEmpty ? (isAdd ? "إضافة" : "صرف") : reason))
             try? ctx.save(); dismiss()
-        } catch InventoryError.insufficient(let a) { error = "الرصيد غير كافٍ (المتوفر \(NumberParser.format(a)))" }
-        catch { error = "كمية غير صالحة" }
+        } catch InventoryError.insufficient(let a) { self.error = "الرصيد غير كافٍ (المتوفر \(NumberParser.format(a)))" }
+        catch { self.error = "كمية غير صالحة" }
     }
 }
 

@@ -85,7 +85,9 @@ private struct BasicCalc: View {
 
 private struct ShapeCalc: View {
     @State private var unit: LengthUnit = Prefs.defaultUnit
-    @State private var l = 0.0, w = 0.0, t = 0.0
+    @State private var l = 0.0
+    @State private var w = 0.0
+    @State private var t = 0.0
     var body: some View {
         Form {
             Picker("الوحدة", selection: $unit) { ForEach(LengthUnit.allCases, id: \.self) { Text($0.symbol).tag($0) } }.pickerStyle(.segmented)
@@ -109,10 +111,12 @@ private struct ShapeCalc: View {
 
 private struct SheetCalc: View {
     @State private var unit: LengthUnit = Prefs.defaultUnit
-    @State private var sl = 2440.0, sw = 1220.0
+    @State private var sl = 2440.0
+    @State private var sw = 1220.0
     @State private var parts = 0.0     // مجموع مساحة القطع بالمتر المربع
     @State private var waste = 15.0
-    @State private var usedArea = 0.0, totalArea = 0.0
+    @State private var usedArea = 0.0
+    @State private var totalArea = 0.0
     var body: some View {
         Form {
             Section("اللوح") {
@@ -136,8 +140,12 @@ private struct SheetCalc: View {
 }
 
 private struct DivisionCalc: View {
-    @State private var total = 1000.0, count = 3, divider = 18.0
-    @State private var width = 100.0, angle = 45.0, corner = 90.0
+    @State private var total = 1000.0
+    @State private var count = 3
+    @State private var divider = 18.0
+    @State private var width = 100.0
+    @State private var angle = 45.0
+    @State private var corner = 90.0
     var body: some View {
         Form {
             Section("تقسيم مسافة بقواطع (مم)") {
