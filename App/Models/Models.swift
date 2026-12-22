@@ -1,0 +1,184 @@
+import Foundation
+import SwiftData
+import HirfaCore
+
+enum ProjectKind: String, CaseIterable, Codable {
+    case cabinet, kitchen, bedroom, custom, general
+    var arabicName: String {
+        switch self {
+        case .cabinet: return "خزانة"
+        case .kitchen: return "مطبخ"
+        case .bedroom: return "غرفة نوم"
+        case .custom: return "أثاث مخصص"
+        case .general: return "مشروع نجارة عام"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .cabinet: return "cabinet"
+        case .kitchen: return "refrigerator"
+        case .bedroom: return "bed.double"
+        case .custom: return "chair.lounge"
+        case .general: return "hammer"
+        }
+    }
+}
+
+/// مشروع واحد يحمل كل بياناته: التصميم، القطع، التكاليف، الرسم، الصور.
+@Model
+final class Project {
+    var name: String = ""
+    var kindRaw: String = ProjectKind.general.rawValue
+    var client: String = ""
+    var details: String = ""
+    var currency: String = "USD"
+    var notes: String = ""
+    var createdAt: Date = Date()
+    var updatedAt: Date = Date()
+    var isArchived: Bool = false
+    var isExecuted: Bool = false
+    var profitPercent: Double = 20
+
+    var cabinetData: Data?
+    var kitchenData: Data?
+    var cutPartsData: Data?
+    var cutLayoutData: Data?
+    var costData: Data?
+    var drawingData: Data?
+    var requirementsData: Data?
+    @Attribute(.externalStorage) var imagesData: Data?
+
+    init(name: String, kind: ProjectKind, client: String = "", details: String = "", currency: String = "USD", notes: String = "") {
+        self.name = name; self.kindRaw = kind.rawValue; self.client = client
+        self.details = details; self.currency = currency; self.notes = notes
+    }
+
+    var kind: ProjectKind {
+        get { ProjectKind(rawValue: kindRaw) ?? .general }
+        set { kindRaw = newValue.rawValue }
+    }
+
+    // MARK: ترميز/فك ترميز البيانات المخزنة
+    private func decode<T: Decodable>(_ type: T.Type, _ data: Data?) -> T? {
+        guard let data else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+    private func encode<T: Encodable>(_ v: T?) -> Data? {
+        guard let v else { return nil }
+        return try? JSONEncoder().encode(v)
+    }
+
+    var cabinet: Cabinet? {
+        get { decode(Cabinet.self, cabinetData) }
+        set { cabinetData = encode(newValue); touch() }
+    }
+    var kitchen: KitchenDesign? {
+        get { decode(KitchenDesign.self, kitchenData) }
+        set { kitchenData = encode(newValue); touch() }
+    }
+    var cutParts: [CutPart] {
+        get { decode([CutPart].self, cutPartsData) ?? [] }
+        set { cutPartsData = encode(newValue); touch() }
+    }
+    var cutLayouts: [SheetLayout] {
+        get { decode([SheetLayout].self, cutLayoutData) ?? [] }
+        set { cutLayoutData = encode(newValue); touch() }
+    }
+    var costItems: [CostItem] {
+        get { decode([CostItem].self, costData) ?? [] }
+        set { costData = encode(newValue); touch() }
+    }
+    var drawing: [DrawingShape] {
+        get { decode([DrawingShape].self, drawingData) ?? [] }
+        set { drawingData = encode(newValue); touch() }
+    }
+    var images: [Data] {
+        get { decode([Data].self, imagesData) ?? [] }
+        set { imagesData = encode(newValue); touch() }
+    }
+    var requirements: [MaterialRequirement] {
+        get { (decode([RequirementDTO].self, requirementsData) ?? []).map { MaterialRequirement(name: $0.name, needed: $0.needed) } }
+        set { requirementsData = encode(newValue.map { RequirementDTO(name: $0.name, needed: $0.needed) }); touch() }
+    }
+
+    func touch() { updatedAt = Date() }
+
+    var summary: CostSummary { CostCalculator.summarize(items: costItems, profitPercent: profitPercent) }
+}
+
+struct RequirementDTO: Codable { var name: String; var needed: Double }
+
+/// مادة في المخزون.
+@Model
+final class InventoryItem {
+    var name: String = ""
+    var type: String = ""
+    var length: Double = 0
+    var width: Double = 0
+    var thickness: Double = 0
+    var quantity: Double = 0
+    var unitName: String = "لوح"
+    var unitPrice: Double = 0
+    var supplier: String = ""
+    var notes: String = ""
+    var lowThreshold: Double = 0
+    var createdAt: Date = Date()
+
+    init(name: String, type: String = "", quantity: Double = 0, unitName: String = "لوح", unitPrice: Double = 0) {
+        self.name = name; self.type = type; self.quantity = quantity; self.unitName = unitName; self.unitPrice = unitPrice
+    }
+    var entry: StockEntry { StockEntry(name: name, quantity: quantity, unitPrice: unitPrice, lowThreshold: lowThreshold) }
+}
+
+/// سجل حركات المخزون (إضافة/صرف مع السبب).
+@Model
+final class StockMovement {
+    var itemName: String = ""
+    var delta: Double = 0
+    var reason: String = ""
+    var date: Date = Date()
+    init(itemName: String, delta: Double, reason: String) {
+        self.itemName = itemName; self.delta = delta; self.reason = reason
+    }
+}
+
+/// مكتبة الخامات: اللون والملمس والسعر واتجاه العروق.
+@Model
+final class MaterialRecord {
+    var name: String = ""
+    var colorHex: String = "#C9A27A"
+    var texture: String = "ناعم"
+    var thickness: Double = 18
+    var price: Double = 0
+    var supplier: String = ""
+    var grainRaw: String = GrainDirection.none.rawValue
+    var isBuiltIn: Bool = false
+
+    init(name: String, colorHex: String, thickness: Double = 18, price: Double = 0, grain: GrainDirection = .none, builtIn: Bool = false, texture: String = "ناعم") {
+        self.name = name; self.colorHex = colorHex; self.thickness = thickness; self.price = price
+        self.grainRaw = grain.rawValue; self.isBuiltIn = builtIn; self.texture = texture
+    }
+    var grain: GrainDirection {
+        get { GrainDirection(rawValue: grainRaw) ?? .none }
+        set { grainRaw = newValue.rawValue }
+    }
+}
+
+// MARK: - الرسم الهندسي
+struct DrawingPoint: Codable, Equatable { var x: Double; var y: Double }
+
+struct DrawingShape: Codable, Equatable, Identifiable {
+    enum Kind: String, Codable { case line, rect, square, circle, polygon, dimension }
+    var id: UUID = UUID()
+    var kind: Kind
+    var points: [DrawingPoint]     // بالمليمتر
+    var rotation: Double = 0       // بالدرجات
+}
+
+enum DefaultMaterials {
+    static let all: [(String, String, Double)] = [
+        ("MDF", "#C8A97E", 18), ("HDF", "#A98B62", 6), ("خشب طبيعي", "#8B5A2B", 20),
+        ("أبلكاش", "#D2B48C", 18), ("ميلامين", "#F2F0EA", 18), ("خشب مضغوط", "#B79B6C", 16),
+        ("زجاج", "#BFE3EE", 6), ("ألمنيوم", "#B8BCC2", 2)
+    ]
+}

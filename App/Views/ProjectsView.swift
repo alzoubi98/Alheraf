@@ -1,0 +1,282 @@
+import SwiftUI
+import SwiftData
+import PhotosUI
+import HirfaCore
+
+struct NewProjectView: View {
+    @Environment(\.modelContext) private var ctx
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var kind: ProjectKind = .cabinet
+    @State private var client = ""
+    @State private var details = ""
+    @State private var currency = Prefs.currency
+    @State private var notes = ""
+    var onCreate: ((Project) -> Void)? = nil
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("الأساسيات") {
+                    TextField("اسم المشروع", text: $name)
+                    Picker("النوع", selection: $kind) {
+                        ForEach(ProjectKind.allCases, id: \.self) { Text($0.arabicName).tag($0) }
+                    }
+                    TextField("اسم العميل (اختياري)", text: $client)
+                    CurrencyPicker(currency: $currency)
+                }
+                Section("الوصف") {
+                    TextField("وصف المشروع", text: $details, axis: .vertical).lineLimit(2...5)
+                    TextField("ملاحظات", text: $notes, axis: .vertical).lineLimit(2...5)
+                }
+            }
+            .navigationTitle("مشروع جديد")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("إنشاء") { create() }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+    }
+
+    private func create() {
+        let p = Project(name: name.trimmingCharacters(in: .whitespaces), kind: kind, client: client,
+                        details: details, currency: currency, notes: notes)
+        switch kind {
+        case .cabinet, .bedroom, .custom: p.cabinet = Cabinet(name: p.name, kind: .wardrobe)
+        case .kitchen: p.kitchen = KitchenGenerator.generate(shape: .straight, room: KitchenRoom(wall1Length: 3000))
+        case .general: break
+        }
+        ctx.insert(p)
+        try? ctx.save()
+        onCreate?(p)
+        dismiss()
+    }
+}
+
+struct CurrencyPicker: View {
+    @Binding var currency: String
+    @AppStorage("customCurrencies") private var custom = ""
+    var all: [String] {
+        var base = ["USD", "EUR", "SAR", "AED", "TRY", "SYP", "JOD", "EGP"]
+        base += custom.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        if !base.contains(currency) { base.append(currency) }
+        return Array(NSOrderedSet(array: base)) as? [String] ?? base
+    }
+    var body: some View {
+        Picker("العملة", selection: $currency) { ForEach(all, id: \.self) { Text($0).tag($0) } }
+    }
+}
+
+struct ProjectsListView: View {
+    @Environment(\.modelContext) private var ctx
+    @Query(sort: \Project.updatedAt, order: .reverse) private var projects: [Project]
+    @State private var showNew = false
+    @State private var showArchived = false
+    @State private var search = ""
+
+    private var filtered: [Project] {
+        projects.filter { $0.isArchived == showArchived }
+            .filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.client.localizedCaseInsensitiveContains(search) }
+    }
+
+    var body: some View {
+        List {
+            Picker("", selection: $showArchived) {
+                Text("النشطة").tag(false); Text("الأرشيف").tag(true)
+            }.pickerStyle(.segmented).listRowBackground(Color.clear)
+
+            ForEach(filtered) { p in
+                NavigationLink { ProjectDetailView(project: p) } label: {
+                    HStack {
+                        Image(systemName: p.kind.icon).frame(width: 28)
+                        VStack(alignment: .leading) {
+                            Text(p.name).bold()
+                            Text("\(p.kind.arabicName)\(p.client.isEmpty ? "" : " • \(p.client)")").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .swipeActions(edge: .trailing) {
+                    Button(role: .destructive) { ctx.delete(p); try? ctx.save() } label: { Label("حذف", systemImage: "trash") }
+                    Button { p.isArchived.toggle(); p.touch(); try? ctx.save() } label: {
+                        Label(p.isArchived ? "استعادة" : "أرشفة", systemImage: p.isArchived ? "tray.and.arrow.up" : "archivebox")
+                    }.tint(.orange)
+                }
+                .swipeActions(edge: .leading) {
+                    Button { duplicate(p) } label: { Label("نسخ", systemImage: "doc.on.doc") }.tint(.blue)
+                }
+            }
+        }
+        .overlay { if filtered.isEmpty { ContentUnavailableView("لا توجد مشاريع", systemImage: "folder") } }
+        .searchable(text: $search, prompt: "بحث")
+        .navigationTitle("المشاريع")
+        .toolbar { Button { showNew = true } label: { Image(systemName: "plus") } }
+        .sheet(isPresented: $showNew) { NewProjectView() }
+    }
+
+    private func duplicate(_ p: Project) {
+        let c = Project(name: p.name + " (نسخة)", kind: p.kind, client: p.client, details: p.details, currency: p.currency, notes: p.notes)
+        c.profitPercent = p.profitPercent
+        c.cabinetData = p.cabinetData; c.kitchenData = p.kitchenData; c.cutPartsData = p.cutPartsData
+        c.cutLayoutData = p.cutLayoutData; c.costData = p.costData; c.drawingData = p.drawingData
+        c.imagesData = p.imagesData; c.requirementsData = p.requirementsData
+        ctx.insert(c); try? ctx.save()
+    }
+}
+
+/// اختيار مشروع ثم فتح الأداة عليه.
+struct ProjectGate: View {
+    let tool: Tool
+    @Query(filter: #Predicate<Project> { !$0.isArchived }, sort: \Project.updatedAt, order: .reverse) private var projects: [Project]
+    @State private var showNew = false
+    @State private var selected: Project?
+
+    var body: some View {
+        List {
+            if projects.isEmpty {
+                Text("أنشئ مشروعاً أولاً لتبدأ العمل").foregroundStyle(.secondary)
+            }
+            ForEach(projects) { p in
+                Button { selected = p } label: {
+                    HStack { Image(systemName: p.kind.icon).frame(width: 28); Text(p.name); Spacer(); Image(systemName: "chevron.left").font(.caption) }
+                }.buttonStyle(.plain)
+            }
+        }
+        .navigationTitle(tool.title)
+        .toolbar { Button { showNew = true } label: { Label("مشروع جديد", systemImage: "plus") } }
+        .sheet(isPresented: $showNew) { NewProjectView(onCreate: { selected = $0 }) }
+        .navigationDestination(item: $selected) { p in ProjectToolView(tool: tool, project: p) }
+    }
+}
+
+struct ProjectToolView: View {
+    let tool: Tool
+    @Bindable var project: Project
+    var body: some View {
+        switch tool {
+        case .cutting: CuttingView(project: project)
+        case .cabinet: CabinetEditorView(project: project)
+        case .kitchen: KitchenEditorView(project: project)
+        case .drawing: DrawingView(project: project)
+        case .cost: CostView(project: project)
+        case .reports: ReportsView(project: project)
+        default: EmptyView()
+        }
+    }
+}
+
+struct ProjectDetailView: View {
+    @Environment(\.modelContext) private var ctx
+    @Bindable var project: Project
+    @Query private var stock: [InventoryItem]
+    @State private var photo: PhotosPickerItem?
+    @State private var comparison: [StockComparison] = []
+    @State private var showCompare = false
+    @State private var confirmExecute = false
+    @State private var message: String?
+
+    var body: some View {
+        Form {
+            Section("البيانات") {
+                TextField("الاسم", text: $project.name)
+                Picker("النوع", selection: $project.kind) { ForEach(ProjectKind.allCases, id: \.self) { Text($0.arabicName).tag($0) } }
+                TextField("العميل", text: $project.client)
+                CurrencyPicker(currency: $project.currency)
+                TextField("الوصف", text: $project.details, axis: .vertical)
+                TextField("ملاحظات", text: $project.notes, axis: .vertical)
+                Text("أُنشئ: \(project.createdAt.formatted(date: .abbreviated, time: .omitted))").font(.caption).foregroundStyle(.secondary)
+            }
+            Section("الأدوات") {
+                ForEach([Tool.cabinet, .kitchen, .cutting, .drawing, .cost, .reports]) { t in
+                    NavigationLink { ProjectToolView(tool: t, project: project) } label: { Label(t.title, systemImage: t.icon) }
+                }
+            }
+            Section("الصور") {
+                PhotosPicker(selection: $photo, matching: .images) { Label("إضافة صورة", systemImage: "photo.badge.plus") }
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(Array(project.images.enumerated()), id: \.offset) { i, d in
+                            if let ui = UIImage(data: d) {
+                                Image(uiImage: ui).resizable().scaledToFill().frame(width: 90, height: 90).clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .contextMenu { Button("حذف", role: .destructive) { var im = project.images; im.remove(at: i); project.images = im } }
+                            }
+                        }
+                    }
+                }
+            }
+            Section("التنفيذ والمخزون") {
+                Button("مقارنة المواد المطلوبة بالمخزون") { compare() }
+                if project.isExecuted {
+                    Label("تم تنفيذ المشروع وصرف المواد", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                } else {
+                    Button("اعتماد التنفيذ وصرف المواد", role: .destructive) { confirmExecute = true }
+                }
+                if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+        .navigationTitle(project.name)
+        .onChange(of: photo) { _, item in
+            Task {
+                if let d = try? await item?.loadTransferable(type: Data.self), let ui = UIImage(data: d),
+                   let jpeg = ui.jpegData(compressionQuality: 0.7) {
+                    project.images = project.images + [jpeg]
+                }
+                photo = nil
+            }
+        }
+        .onChange(of: project.name) { _, _ in project.touch() }
+        .sheet(isPresented: $showCompare) { CompareSheet(rows: comparison) }
+        .confirmationDialog("سيتم خصم المواد من المخزون نهائياً. متابعة؟", isPresented: $confirmExecute, titleVisibility: .visible) {
+            Button("تأكيد الصرف", role: .destructive) { execute() }
+            Button("إلغاء", role: .cancel) {}
+        }
+    }
+
+    private var requirements: [MaterialRequirement] { project.requirements }
+
+    private func compare() {
+        if requirements.isEmpty { message = "لا توجد مواد مطلوبة. أضفها من حساب التكاليف أو بعد تشغيل التقطيع."; return }
+        comparison = InventoryLogic.compare(requirements: requirements, stock: stock.map(\.entry))
+        showCompare = true
+    }
+
+    private func execute() {
+        var entries = stock.map(\.entry)
+        do {
+            try InventoryLogic.commit(requirements: requirements, stock: &entries, confirmed: true)
+            // نقل الأرصدة الجديدة إلى النماذج وتسجيل الحركات
+            for (item, e) in zip(stock, entries) where item.quantity != e.quantity {
+                ctx.insert(StockMovement(itemName: item.name, delta: e.quantity - item.quantity, reason: "تنفيذ مشروع: \(project.name)"))
+                item.quantity = e.quantity
+            }
+            project.isExecuted = true; project.touch()
+            try? ctx.save()
+            message = "تم صرف المواد."
+        } catch InventoryError.insufficient(let a) {
+            message = "المخزون غير كافٍ (المتوفر \(NumberParser.format(a))). لم يُخصم شيء."
+        } catch { message = "تعذر الصرف." }
+    }
+}
+
+struct CompareSheet: View {
+    let rows: [StockComparison]
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            List(rows, id: \.name) { r in
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(r.name).bold()
+                        Text("مطلوب \(NumberParser.format(r.needed)) • متوفر \(NumberParser.format(r.available))").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if r.isEnough { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                    else { Text("نقص \(NumberParser.format(r.shortage))").foregroundStyle(.red).font(.footnote) }
+                }
+            }
+            .navigationTitle("المقارنة بالمخزون")
+            .toolbar { Button("إغلاق") { dismiss() } }
+        }
+    }
+}

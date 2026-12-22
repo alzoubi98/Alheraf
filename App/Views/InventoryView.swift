@@ -1,0 +1,192 @@
+import SwiftUI
+import SwiftData
+import HirfaCore
+
+struct InventoryView: View {
+    @Environment(\.modelContext) private var ctx
+    @Query(sort: \InventoryItem.name) private var items: [InventoryItem]
+    @Query(sort: \StockMovement.date, order: .reverse) private var movements: [StockMovement]
+    @State private var editing: InventoryItem?
+    @State private var showNew = false
+    @State private var adjust: (item: InventoryItem, add: Bool)?
+
+    var body: some View {
+        List {
+            Section {
+                HStack { Text("قيمة المخزون"); Spacer(); Text(money(InventoryLogic.totalValue(items.map(\.entry)), Prefs.currency)).bold() }
+                let low = InventoryLogic.lowStock(items.map(\.entry))
+                if !low.isEmpty {
+                    Label("مواد منخفضة: " + low.map(\.name).joined(separator: "، "), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote)
+                }
+            }
+            Section("المواد") {
+                ForEach(items) { it in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(it.name).bold()
+                            if it.entry.isLow { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                            Spacer()
+                            Text("\(NumberParser.format(it.quantity)) \(it.unitName)").monospacedDigit()
+                        }
+                        Text("\(it.type) • \(NumberParser.format(it.length))×\(NumberParser.format(it.width))×\(NumberParser.format(it.thickness)) • \(money(it.unitPrice, Prefs.currency))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .swipeActions(edge: .leading) {
+                        Button { adjust = (it, true) } label: { Label("إضافة", systemImage: "plus") }.tint(.green)
+                        Button { adjust = (it, false) } label: { Label("صرف", systemImage: "minus") }.tint(.orange)
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) { ctx.delete(it); try? ctx.save() } label: { Label("حذف", systemImage: "trash") }
+                        Button { editing = it } label: { Label("تعديل", systemImage: "pencil") }
+                    }
+                }
+            }
+            Section("آخر الحركات") {
+                ForEach(movements.prefix(15)) { m in
+                    HStack {
+                        VStack(alignment: .leading) { Text(m.itemName); Text(m.reason).font(.caption).foregroundStyle(.secondary) }
+                        Spacer()
+                        Text((m.delta > 0 ? "+" : "") + NumberParser.format(m.delta)).foregroundStyle(m.delta > 0 ? .green : .red).monospacedDigit()
+                    }
+                }
+            }
+        }
+        .overlay { if items.isEmpty { ContentUnavailableView("المخزون فارغ", systemImage: "shippingbox", description: Text("أضف المواد المتوفرة لديك")) } }
+        .navigationTitle("المخزون")
+        .toolbar { Button { showNew = true } label: { Image(systemName: "plus") } }
+        .sheet(isPresented: $showNew) { ItemForm(item: nil) }
+        .sheet(item: $editing) { ItemForm(item: $0) }
+        .sheet(isPresented: Binding(get: { adjust != nil }, set: { if !$0 { adjust = nil } })) {
+            if let a = adjust { AdjustForm(item: a.item, isAdd: a.add) }
+        }
+    }
+}
+
+struct ItemForm: View {
+    @Environment(\.modelContext) private var ctx
+    @Environment(\.dismiss) private var dismiss
+    let item: InventoryItem?
+    @State private var name = "", type = "", supplier = "", notes = "", unit = "لوح"
+    @State private var l = 0.0, w = 0.0, t = 0.0, q = 0.0, price = 0.0, low = 0.0
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("اسم المادة", text: $name)
+                TextField("النوع", text: $type)
+                NumberField(title: "الطول", value: $l, unit: "mm")
+                NumberField(title: "العرض", value: $w, unit: "mm")
+                NumberField(title: "السماكة", value: $t, unit: "mm")
+                NumberField(title: "الكمية", value: $q)
+                TextField("وحدة القياس", text: $unit)
+                NumberField(title: "سعر الوحدة", value: $price, unit: Prefs.currency)
+                NumberField(title: "حد التنبيه (انخفاض)", value: $low)
+                TextField("المورد", text: $supplier)
+                TextField("ملاحظات", text: $notes, axis: .vertical)
+            }
+            .navigationTitle(item == nil ? "مادة جديدة" : "تعديل مادة")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("حفظ") { save() }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || q < 0 || price < 0) }
+            }
+            .onAppear {
+                guard let i = item else { return }
+                name = i.name; type = i.type; supplier = i.supplier; notes = i.notes; unit = i.unitName
+                l = i.length; w = i.width; t = i.thickness; q = i.quantity; price = i.unitPrice; low = i.lowThreshold
+            }
+        }
+    }
+
+    private func save() {
+        let target = item ?? InventoryItem(name: name)
+        let oldQ = item?.quantity ?? 0
+        target.name = name; target.type = type; target.supplier = supplier; target.notes = notes; target.unitName = unit
+        target.length = l; target.width = w; target.thickness = t; target.quantity = q; target.unitPrice = price; target.lowThreshold = low
+        if item == nil { ctx.insert(target); if q > 0 { ctx.insert(StockMovement(itemName: name, delta: q, reason: "رصيد افتتاحي")) } }
+        else if q != oldQ { ctx.insert(StockMovement(itemName: name, delta: q - oldQ, reason: "تعديل يدوي")) }
+        try? ctx.save()
+        dismiss()
+    }
+}
+
+struct AdjustForm: View {
+    @Environment(\.modelContext) private var ctx
+    @Environment(\.dismiss) private var dismiss
+    let item: InventoryItem
+    let isAdd: Bool
+    @State private var amount = 1.0
+    @State private var reason = ""
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Text("\(item.name) — الرصيد الحالي \(NumberParser.format(item.quantity)) \(item.unitName)")
+                NumberField(title: "الكمية", value: $amount)
+                TextField(isAdd ? "سبب الإضافة (شراء...)" : "سبب الصرف", text: $reason)
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+            .navigationTitle(isAdd ? "إضافة كمية" : "صرف كمية")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("تأكيد") { apply() } }
+            }
+        }
+    }
+
+    private func apply() {
+        var e = item.entry
+        do {
+            if isAdd { try InventoryLogic.add(&e, amount: amount) } else { try InventoryLogic.consume(&e, amount: amount) }
+            item.quantity = e.quantity
+            ctx.insert(StockMovement(itemName: item.name, delta: isAdd ? amount : -amount, reason: reason.isEmpty ? (isAdd ? "إضافة" : "صرف") : reason))
+            try? ctx.save(); dismiss()
+        } catch InventoryError.insufficient(let a) { error = "الرصيد غير كافٍ (المتوفر \(NumberParser.format(a)))" }
+        catch { error = "كمية غير صالحة" }
+    }
+}
+
+struct MaterialsView: View {
+    @Environment(\.modelContext) private var ctx
+    @Query(sort: \MaterialRecord.name) private var materials: [MaterialRecord]
+    @State private var showNew = false
+
+    var body: some View {
+        List {
+            ForEach(materials) { m in
+                NavigationLink { MaterialForm(material: m) } label: {
+                    HStack {
+                        Circle().fill(Color(hex: m.colorHex)).frame(width: 24, height: 24)
+                        VStack(alignment: .leading) {
+                            Text(m.name).bold()
+                            Text("\(NumberParser.format(m.thickness)) مم • \(money(m.price, Prefs.currency))").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }.onDelete { for i in $0 { ctx.delete(materials[i]) }; try? ctx.save() }
+        }
+        .navigationTitle("الخامات")
+        .toolbar { Button { let m = MaterialRecord(name: "خامة جديدة", colorHex: "#C8A97E"); ctx.insert(m); try? ctx.save() } label: { Image(systemName: "plus") } }
+    }
+}
+
+struct MaterialForm: View {
+    @Bindable var material: MaterialRecord
+    @State private var color: Color = .brown
+    var body: some View {
+        Form {
+            TextField("الاسم", text: $material.name)
+            ColorPicker("اللون", selection: $color)
+                .onChange(of: color) { _, c in material.colorHex = c.hexString }
+            TextField("الملمس", text: $material.texture)
+            NumberField(title: "السماكة", value: $material.thickness, unit: "mm")
+            NumberField(title: "السعر للوح", value: $material.price, unit: Prefs.currency)
+            Picker("اتجاه العروق", selection: $material.grain) {
+                Text("بدون").tag(GrainDirection.none); Text("مع الطول").tag(GrainDirection.alongLength); Text("مع العرض").tag(GrainDirection.alongWidth)
+            }
+            TextField("المورد", text: $material.supplier)
+        }
+        .navigationTitle(material.name)
+        .onAppear { color = Color(hex: material.colorHex) }
+    }
+}
