@@ -133,11 +133,13 @@ public enum KitchenGenerator {
                 .filter { $0.wall == wall && ($0.kind == .door || $0.kind == .column) }
                 .map { ($0.offset - start, $0.offset - start + $0.width) }
             let slots = fill(length: length, blocked: blocked)
+            // الثلاجة تُوضع في آخر مقطع عرضه 600 مم فأكثر على هذا الجدار
+            let fridgeIdx = fridgePlaced ? -1 : (slots.lastIndex(where: { $0.width >= 600 }) ?? -1)
             for (idx, slot) in slots.enumerated() {
                 var type: UnitType = slot.width >= 800 ? .drawers : .base
                 var width = slot.width
                 var name = "وحدة سفلية"
-                if !fridgePlaced && idx == slots.count - 1 && width >= 600 {
+                if !fridgePlaced && idx == fridgeIdx {
                     type = .fridge; fridgePlaced = true; name = "ثلاجة"
                     width = min(width, 700)
                 } else if !sinkPlaced && width >= 800 {
