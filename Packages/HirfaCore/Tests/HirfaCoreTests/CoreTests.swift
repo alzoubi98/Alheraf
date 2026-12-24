@@ -187,7 +187,8 @@ final class CabinetTests: XCTestCase {
         XCTAssertEqual(parts.first { $0.name == "جانب" }?.quantity, 2)
         XCTAssertEqual(parts.first { $0.name == "قاطع رأسي" }?.quantity, 1)
         XCTAssertEqual(parts.filter { $0.name.hasPrefix("رف") }.reduce(0) { $0 + $1.quantity }, 6)
-        XCTAssertEqual(c.hingeCount, 2)
+        // باب بارتفاع ~1996 مم يحتاج 4 مفصلات
+        XCTAssertEqual(c.hingeCount, 4)
     }
 
     func testTooSmallCabinetThrows() {
@@ -330,5 +331,84 @@ final class BackupTests: XCTestCase {
     func testChecksumStable() {
         XCTAssertEqual(BackupCodec.checksum(Data("hirfa".utf8)), BackupCodec.checksum(Data("hirfa".utf8)))
         XCTAssertNotEqual(BackupCodec.checksum(Data("a".utf8)), BackupCodec.checksum(Data("b".utf8)))
+    }
+}
+
+final class DrawerDoorTests: XCTestCase {
+    func testSideMountDrawer() {
+        let d = DrawerCalculator.calculate(openingWidth: 500, openingHeight: 200, depth: 550, slide: .sideMount, boxThickness: 16, bottomThickness: 6)!
+        XCTAssertEqual(d.boxWidth, 500 - 25.4, accuracy: 1e-9)
+        XCTAssertEqual(d.slideLength, 500)
+        XCTAssertEqual(d.frontBackLength, d.boxWidth - 32, accuracy: 1e-9)
+        XCTAssertNil(DrawerCalculator.calculate(openingWidth: 80, openingHeight: 200, depth: 550, slide: .sideMount, boxThickness: 16, bottomThickness: 6))
+        XCTAssertNil(DrawerCalculator.calculate(openingWidth: 500, openingHeight: 200, depth: 200, slide: .sideMount, boxThickness: 16, bottomThickness: 6))
+    }
+
+    func testDoorsAndHinges() {
+        XCTAssertEqual(DoorCalculator.hingeCount(height: 700, width: 400), 2)
+        XCTAssertEqual(DoorCalculator.hingeCount(height: 2000, width: 400), 4)
+        let p = DoorCalculator.hingePositions(height: 2000, count: 4)
+        XCTAssertEqual(p.first, 100)
+        XCTAssertEqual(p.last, 1900)
+        let d = DoorCalculator.calculate(openingWidth: 564, openingHeight: 684, thickness: 18, mount: .fullOverlay, doors: 2)!
+        XCTAssertEqual(d.doorWidth * 2 + 3, 564 + 2 * 16.5, accuracy: 1e-9)
+        let inset = DoorCalculator.calculate(openingWidth: 564, openingHeight: 684, thickness: 18, mount: .inset, doors: 1)!
+        XCTAssertEqual(inset.doorWidth, 560, accuracy: 1e-9)
+    }
+
+    func testDrawersStayBelowShelvesAndDoors() throws {
+        var c = Cabinet(height: 2000, width: 1000, depth: 550)
+        try c.setSections(count: 1, shelvesPerSection: 3)
+        c.setDrawers(section: 0, count: 3)
+        c.sections[0].doors = 2
+        XCTAssertTrue(c.shelfConflicts(section: 0).isEmpty)
+        XCTAssertTrue(c.validate().isEmpty, "\(c.validate())")
+        let fronts = c.drawerFronts(section: 0)
+        XCTAssertEqual(fronts.count, 3)
+        for k in 1..<3 { XCTAssertGreaterThan(fronts[k].y, fronts[k - 1].y + fronts[k - 1].height) }
+        let door = c.doorLayouts(section: 0)[0]
+        XCTAssertGreaterThan(door.y, fronts[2].y + fronts[2].height)
+        // لا يمكن إنزال رف داخل منطقة الأدراج
+        let y = c.moveShelf(section: 0, shelf: c.sections[0].shelves[0].id, toY: 0)
+        XCTAssertEqual(y!, c.drawerZoneHeight(section: 0), accuracy: 1e-9)
+    }
+
+    func testConflictDetected() throws {
+        var c = Cabinet(height: 1000)
+        try c.setSections(count: 1, shelvesPerSection: 3)
+        c.sections[0].drawers = 3
+        XCTAssertFalse(c.shelfConflicts(section: 0).isEmpty)
+        c.resolveConflicts(section: 0)
+        XCTAssertTrue(c.shelfConflicts(section: 0).isEmpty)
+    }
+
+    func testOldDesignStillDecodes() throws {
+        let json = #"{"id":"6F1C1C1A-1111-2222-3333-444455556666","width":500,"shelves":[],"drawers":2,"doors":1}"#
+        let s = try JSONDecoder().decode(CabinetSection.self, from: Data(json.utf8))
+        XCTAssertNil(s.drawerHeight)
+    }
+}
+
+final class ManufacturingTests: XCTestCase {
+    func testPlanHolesInsidePanels() throws {
+        var c = Cabinet(height: 2000, width: 1200, depth: 560)
+        try c.setSections(count: 2, shelvesPerSection: 3)
+        c.setDrawers(section: 0, count: 2)
+        c.sections[0].doors = 1
+        c.sections[1].doors = 2
+        let plan = ManufacturingPlan.make(c)
+        XCTAssertFalse(plan.panels.isEmpty)
+        XCTAssertFalse(plan.assemblySteps.isEmpty)
+        for p in plan.panels {
+            for h in p.holes {
+                XCTAssertTrue(h.x >= 0 && h.x <= p.width && h.y >= 0 && h.y <= p.height, "\(p.name): \(h)")
+            }
+        }
+        XCTAssertEqual(plan.panels.filter { $0.name.hasPrefix("باب") }.count, 3)
+        XCTAssertEqual(plan.hingeCount, c.hingeCount)
+        // مساحة القطع في الخطة تطابق قائمة القطع
+        let a = plan.panels.reduce(0.0) { $0 + $1.width * $1.height * Double($1.quantity) }
+        let b = c.parts().reduce(0.0) { $0 + $1.length * $1.width * Double($1.quantity) }
+        XCTAssertEqual(a, b, accuracy: 1)
     }
 }

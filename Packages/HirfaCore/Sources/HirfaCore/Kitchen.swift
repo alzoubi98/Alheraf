@@ -239,6 +239,7 @@ public enum KitchenGenerator {
             try? c.setSections(count: 1, shelvesPerSection: u.type == .drawers ? 0 : 1)
             if u.type == .drawers {
                 c.sections[0].drawers = 3
+                c.sections[0].drawerHeight = c.innerHeight / 3
             } else {
                 c.sections[0].doors = u.width > 600 ? 2 : 1
             }
