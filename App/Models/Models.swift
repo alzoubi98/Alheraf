@@ -38,6 +38,8 @@ final class Project {
     var isArchived: Bool = false
     var isExecuted: Bool = false
     var profitPercent: Double = 20
+    var cutStocksData: Data?
+    var cutCommitted: Bool = false
 
     var cabinetData: Data?
     var kitchenData: Data?
@@ -92,6 +94,10 @@ final class Project {
         get { decode([DrawingShape].self, drawingData) ?? [] }
         set { drawingData = encode(newValue); touch() }
     }
+    var cutStocks: [StockSheet] {
+        get { decode([StockSheet].self, cutStocksData) ?? [] }
+        set { cutStocksData = encode(newValue); touch() }
+    }
     var images: [Data] {
         get { decode([Data].self, imagesData) ?? [] }
         set { imagesData = encode(newValue); touch() }
@@ -128,6 +134,28 @@ final class InventoryItem {
         self.name = name; self.type = type; self.quantity = quantity; self.unitName = unitName; self.unitPrice = unitPrice
     }
     var entry: StockEntry { StockEntry(name: name, quantity: quantity, unitPrice: unitPrice, lowThreshold: lowThreshold) }
+}
+
+/// بقية لوح محفوظة لإعادة استخدامها.
+@Model
+final class OffcutRecord {
+    var uid: UUID = UUID()
+    var materialName: String = ""
+    var length: Double = 0
+    var width: Double = 0
+    var thickness: Double = 18
+    var grainRaw: String = GrainDirection.none.rawValue
+    var source: String = ""
+    var createdAt: Date = Date()
+
+    init(uid: UUID = UUID(), materialName: String, length: Double, width: Double, thickness: Double, grain: GrainDirection, source: String) {
+        self.uid = uid; self.materialName = materialName; self.length = length; self.width = width
+        self.thickness = thickness; self.grainRaw = grain.rawValue; self.source = source
+    }
+    var stock: StockSheet {
+        StockSheet(length: length, width: width, thickness: thickness, quantity: 1, price: 0,
+                   grain: GrainDirection(rawValue: grainRaw) ?? .none, label: materialName, offcutID: uid)
+    }
 }
 
 /// سجل حركات المخزون (إضافة/صرف مع السبب).

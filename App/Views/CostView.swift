@@ -59,11 +59,7 @@ struct CostView: View {
     /// يضيف ألواح التقطيع والمفصلات من التصميم؛ يحل محل البنود المستوردة سابقاً (بدون تكرار).
     private func importFromProject() {
         items.removeAll { $0.name.hasPrefix("[تلقائي]") }
-        let layouts = project.cutLayouts
-        if let first = layouts.first {
-            items.append(CostItem(name: "[تلقائي] ألواح \(NumberParser.format(first.sheet.thickness)) مم", category: .sheets,
-                                  quantity: Double(layouts.count), unitPrice: first.sheet.price))
-        }
+        items.append(contentsOf: CostCalculator.sheetItems(project.cutLayouts))
         if let c = project.cabinet, c.hingeCount > 0 {
             items.append(CostItem(name: "[تلقائي] مفصلات", category: .hinges, quantity: Double(c.hingeCount), unitPrice: 0))
         }

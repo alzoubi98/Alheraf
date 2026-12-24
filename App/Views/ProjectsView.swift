@@ -126,7 +126,7 @@ struct ProjectsListView: View {
         c.profitPercent = p.profitPercent
         c.cabinetData = p.cabinetData; c.kitchenData = p.kitchenData; c.cutPartsData = p.cutPartsData
         c.cutLayoutData = p.cutLayoutData; c.costData = p.costData; c.drawingData = p.drawingData
-        c.imagesData = p.imagesData; c.requirementsData = p.requirementsData
+        c.imagesData = p.imagesData; c.requirementsData = p.requirementsData; c.cutStocksData = p.cutStocksData
         ctx.insert(c); try? ctx.save()
     }
 }

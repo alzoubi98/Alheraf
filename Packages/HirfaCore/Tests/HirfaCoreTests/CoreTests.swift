@@ -486,3 +486,51 @@ final class ConstructionTests: XCTestCase {
         XCTAssertTrue(KitchenGenerator.move(unit: lower.id, toOffset: 2200, in: &k))
     }
 }
+
+final class MultiSheetTests: XCTestCase {
+    func testThicknessGoesToMatchingSheet() {
+        let stocks = [StockSheet(length: 2440, width: 1220, thickness: 18, price: 50),
+                      StockSheet(length: 2440, width: 1220, thickness: 6, price: 20)]
+        let parts = [CutPart(name: "جانب", length: 800, width: 500, quantity: 2, thickness: 18),
+                     CutPart(name: "ظهر", length: 800, width: 800, thickness: 6),
+                     CutPart(name: "غريب", length: 100, width: 100, thickness: 10)]
+        let r = CuttingOptimizer.optimize(parts: parts, stocks: stocks, settings: CutSettings())
+        XCTAssertEqual(r.sheetsUsed, 2)
+        XCTAssertEqual(r.unplaced.map(\.name), ["غريب"])
+        XCTAssertEqual(r.totalCost, 70)
+        XCTAssertEqual(CostCalculator.sheetItems(r.layouts).count, 2)
+    }
+
+    func testOffcutUsedFirst() {
+        let id = UUID()
+        let stocks = [StockSheet(length: 2440, width: 1220, price: 50),
+                      StockSheet(length: 600, width: 500, quantity: 1, offcutID: id)]
+        let r = CuttingOptimizer.optimize(parts: [CutPart(name: "رف", length: 500, width: 400)], stocks: stocks, settings: CutSettings())
+        XCTAssertEqual(r.layouts.first?.sheet.offcutID, id)
+        XCTAssertEqual(r.totalCost, 0)
+        XCTAssertEqual(r.newSheetsUsed, 0)
+    }
+
+    func testGrainForcesMatchingDirection() {
+        let sheet = StockSheet(length: 2000, width: 1000, grain: .alongLength)
+        let r = CuttingOptimizer.optimize(parts: [CutPart(name: "عروق", length: 300, width: 900, grain: .alongWidth)],
+                                          sheet: sheet, settings: CutSettings())
+        XCTAssertEqual(r.layouts.first?.placements.first?.rotated, true)
+    }
+
+    func testOffcutsDoNotOverlapPartsOrEachOther() {
+        let s = CutSettings(kerf: 3, edgeMargin: 10)
+        let r = CuttingOptimizer.optimize(parts: [CutPart(name: "أ", length: 900, width: 500, quantity: 3),
+                                                  CutPart(name: "ب", length: 300, width: 200, quantity: 4)],
+                                          sheet: StockSheet(length: 2440, width: 1220), settings: s)
+        for l in r.layouts {
+            var all = l
+            for (i, o) in CuttingOptimizer.offcuts(of: l, settings: s).enumerated() {
+                all.placements.append(PlacedPart(id: UUID(), partID: UUID(), name: "بقية \(i)", x: o.x, y: o.y,
+                                                 length: o.length, width: o.width, rotated: false, cutOrder: 0))
+            }
+            XCTAssertFalse(CuttingOptimizer.hasOverlap(all, kerf: s.kerf))
+            XCTAssertTrue(CuttingOptimizer.isWithinBounds(all, margin: s.edgeMargin))
+        }
+    }
+}

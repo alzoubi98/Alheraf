@@ -12,10 +12,15 @@ public struct StockSheet: Codable, Equatable, Sendable {
     public var quantity: Int       // عدد الألواح المتاحة (0 = غير محدود)
     public var price: Double
     public var grain: GrainDirection
+    /// اسم الخامة، ومعرّف البقية إن كان اللوح من البقايا المحفوظة.
+    public var label: String?
+    public var offcutID: UUID?
 
-    public init(length: Double, width: Double, thickness: Double = 18, quantity: Int = 0, price: Double = 0, grain: GrainDirection = .none) {
+    public init(length: Double, width: Double, thickness: Double = 18, quantity: Int = 0, price: Double = 0,
+                grain: GrainDirection = .none, label: String? = nil, offcutID: UUID? = nil) {
         self.length = length; self.width = width; self.thickness = thickness
         self.quantity = quantity; self.price = price; self.grain = grain
+        self.label = label; self.offcutID = offcutID
     }
 }
 
@@ -27,10 +32,13 @@ public struct CutPart: Codable, Equatable, Sendable, Identifiable {
     public var quantity: Int
     public var canRotate: Bool
     public var grain: GrainDirection
+    /// سماكة القطعة؛ nil = تقبل أي لوح.
+    public var thickness: Double?
 
-    public init(id: UUID = UUID(), name: String, length: Double, width: Double, quantity: Int = 1, canRotate: Bool = true, grain: GrainDirection = .none) {
+    public init(id: UUID = UUID(), name: String, length: Double, width: Double, quantity: Int = 1, canRotate: Bool = true,
+                grain: GrainDirection = .none, thickness: Double? = nil) {
         self.id = id; self.name = name; self.length = length; self.width = width
-        self.quantity = quantity; self.canRotate = canRotate; self.grain = grain
+        self.quantity = quantity; self.canRotate = canRotate; self.grain = grain; self.thickness = thickness
     }
 }
 
@@ -68,6 +76,7 @@ public struct CutResult: Codable, Equatable, Sendable {
     public var unplaced: [CutPart]        // قطع لا تتسع في أي لوح
     public init(layouts: [SheetLayout], unplaced: [CutPart]) { self.layouts = layouts; self.unplaced = unplaced }
     public var sheetsUsed: Int { layouts.count }
+    public var newSheetsUsed: Int { layouts.filter { $0.sheet.offcutID == nil }.count }
     public var usedArea: Double { layouts.reduce(0) { $0 + $1.usedArea } }
     public var totalArea: Double { layouts.reduce(0) { $0 + $1.totalArea } }
     public var wastePercent: Double { WoodworkMath.wastePercent(usedArea: usedArea, totalArea: totalArea) }
@@ -86,6 +95,12 @@ public enum CuttingOptimizer {
 
     /// يجرب عدة ترتيبات وطرق اختيار ويرجع أقل عدد ألواح ثم أقل هدر.
     public static func optimize(parts: [CutPart], sheet: StockSheet, settings: CutSettings) -> CutResult {
+        optimize(parts: parts, stocks: [sheet], settings: settings)
+    }
+
+    /// توزيع على عدة ألواح أصلية (سماكات ومقاسات مختلفة). تُستهلك البقايا أولاً.
+    /// الأفضلية: أقل قطع غير موضوعة، ثم أقل تكلفة، ثم أقل ألواح جديدة، ثم أقل هدر.
+    public static func optimize(parts: [CutPart], stocks: [StockSheet], settings: CutSettings) -> CutResult {
         var items: [Item] = []
         for p in parts where p.quantity > 0 && p.length > 0 && p.width > 0 {
             for i in 0..<p.quantity { items.append(Item(part: p, copy: i)) }
@@ -93,8 +108,10 @@ public enum CuttingOptimizer {
         var best: CutResult?
         for key in SortKey.allCases {
             for choice in Choice.allCases {
-                let r = pack(items: sorted(items, by: key), sheet: sheet, settings: settings, choice: choice)
-                if best == nil || isBetter(r, than: best!) { best = r }
+                for largeFirst in (stocks.count > 1 ? [true, false] : [true]) {
+                    let r = pack(items: sorted(items, by: key), stocks: stocks, settings: settings, choice: choice, largeFirst: largeFirst)
+                    if best == nil || isBetter(r, than: best!) { best = r }
+                }
             }
         }
         return best ?? CutResult(layouts: [], unplaced: [])
@@ -102,7 +119,8 @@ public enum CuttingOptimizer {
 
     private static func isBetter(_ a: CutResult, than b: CutResult) -> Bool {
         if a.unplaced.count != b.unplaced.count { return a.unplaced.count < b.unplaced.count }
-        if a.sheetsUsed != b.sheetsUsed { return a.sheetsUsed < b.sheetsUsed }
+        if abs(a.totalCost - b.totalCost) > 1e-6 { return a.totalCost < b.totalCost }
+        if a.newSheetsUsed != b.newSheetsUsed { return a.newSheetsUsed < b.newSheetsUsed }
         return a.wastePercent < b.wastePercent - 1e-9
     }
 
@@ -120,25 +138,23 @@ public enum CuttingOptimizer {
         return items.sorted { v($0) > v($1) }
     }
 
-    private static func pack(items: [Item], sheet: StockSheet, settings: CutSettings, choice: Choice) -> CutResult {
+    private static func pack(items: [Item], stocks: [StockSheet], settings: CutSettings, choice: Choice, largeFirst: Bool) -> CutResult {
         let k = settings.kerf, m = settings.edgeMargin
-        // المساحة القابلة للاستخدام؛ نضيف kerf لأن آخر قطعة لا تحتاج شقاً بعدها.
-        let usableW = sheet.length - 2 * m
-        let usableH = sheet.width - 2 * m
         var layouts: [SheetLayout] = []
         var free: [[Rect]] = []          // مستطيلات حرة لكل لوح
+        var used = [Int](repeating: 0, count: stocks.count)
         var unplaced: [CutPart] = []
 
-        for item in items {
-            let orientations = orientationsFor(item.part, sheet: sheet)
-            // هل تتسع على لوح فارغ؟
-            let fitsEmpty = orientations.contains { $0.w <= usableW + 1e-9 && $0.h <= usableH + 1e-9 }
-            if !fitsEmpty { unplaced.append(item.part); continue }
+        func accepts(_ sheet: StockSheet, _ part: CutPart) -> Bool {
+            guard let t = part.thickness else { return true }
+            return abs(sheet.thickness - t) < 0.1
+        }
 
-            var placed = false
+        for item in items {
             var bestSheet = -1, bestRect = -1, bestScore = Double.infinity
             var bestO: (w: Double, h: Double, rot: Bool)?
-            for s in 0..<layouts.count {
+            for s in 0..<layouts.count where accepts(layouts[s].sheet, item.part) {
+                let orientations = orientationsFor(item.part, sheet: layouts[s].sheet)
                 for (ri, r) in free[s].enumerated() {
                     for o in orientations where o.w <= r.w + 1e-9 && o.h <= r.h + 1e-9 {
                         let score = scoreFor(choice, r, o.w, o.h)
@@ -148,23 +164,36 @@ public enum CuttingOptimizer {
             }
             if let o = bestO, bestSheet >= 0 {
                 place(item, o, sheetIndex: bestSheet, rectIndex: bestRect, layouts: &layouts, free: &free, kerf: k)
-                placed = true
+                continue
             }
-            if !placed {
-                // لوح جديد، إن كان مسموحاً بالكمية
-                if sheet.quantity > 0 && layouts.count >= sheet.quantity { unplaced.append(item.part); continue }
-                layouts.append(SheetLayout(id: layouts.count + 1, sheet: sheet, placements: []))
-                free.append([Rect(x: m, y: m, w: usableW, h: usableH)])
-                let s = layouts.count - 1
-                var bo: (w: Double, h: Double, rot: Bool)?
-                var bsc = Double.infinity
-                for o in orientations where o.w <= usableW + 1e-9 && o.h <= usableH + 1e-9 {
-                    let sc = scoreFor(choice, free[s][0], o.w, o.h)
-                    if sc < bsc { bsc = sc; bo = o }
+            // لوح جديد: البقايا الأصغر أولاً ثم الألواح الكاملة
+            let candidates = stocks.indices.filter { i in
+                let st = stocks[i]
+                guard accepts(st, item.part), st.quantity == 0 || used[i] < st.quantity else { return false }
+                return orientationsFor(item.part, sheet: st).contains {
+                    $0.w <= st.length - 2 * m + 1e-9 && $0.h <= st.width - 2 * m + 1e-9
                 }
-                if let o = bo {
-                    place(item, o, sheetIndex: s, rectIndex: 0, layouts: &layouts, free: &free, kerf: k)
-                }
+            }.sorted { a, b in
+                let x = stocks[a], y = stocks[b]
+                if (x.offcutID != nil) != (y.offcutID != nil) { return x.offcutID != nil }
+                let ax = x.length * x.width, ay = y.length * y.width
+                if x.offcutID != nil || !largeFirst { return ax < ay }
+                return ax > ay
+            }
+            guard let i = candidates.first else { unplaced.append(item.part); continue }
+            let sheet = stocks[i]
+            used[i] += 1
+            layouts.append(SheetLayout(id: layouts.count + 1, sheet: sheet, placements: []))
+            let start = Rect(x: m, y: m, w: sheet.length - 2 * m, h: sheet.width - 2 * m)
+            free.append([start])
+            var bo: (w: Double, h: Double, rot: Bool)?
+            var bsc = Double.infinity
+            for o in orientationsFor(item.part, sheet: sheet) where o.w <= start.w + 1e-9 && o.h <= start.h + 1e-9 {
+                let sc = scoreFor(choice, start, o.w, o.h)
+                if sc < bsc { bsc = sc; bo = o }
+            }
+            if let o = bo {
+                place(item, o, sheetIndex: layouts.count - 1, rectIndex: 0, layouts: &layouts, free: &free, kerf: k)
             }
         }
         // ترتيب القص: صفوف (Y) ثم X
@@ -177,13 +206,48 @@ public enum CuttingOptimizer {
         return CutResult(layouts: layouts, unplaced: unplaced)
     }
 
-    private static func orientationsFor(_ p: CutPart, sheet: StockSheet) -> [(w: Double, h: Double, rot: Bool)] {
-        var out: [(Double, Double, Bool)] = [(p.length, p.width, false)]
-        var mayRotate = p.canRotate
-        // العروق: إذا كان للوح اتجاه عروق والقطعة محددة الاتجاه، يمنع التدوير الذي يغيّره.
-        if sheet.grain != .none && p.grain != .none { mayRotate = false }
-        if mayRotate && abs(p.length - p.width) > 1e-9 { out.append((p.width, p.length, true)) }
-        return out.map { (w: $0.0, h: $0.1, rot: $0.2) }
+    /// اتجاهات القطعة المسموحة على اللوح. عند وجود عروق للطرفين يتحدد اتجاه واحد يطابقها.
+    public static func orientationsFor(_ p: CutPart, sheet: StockSheet) -> [(w: Double, h: Double, rot: Bool)] {
+        if sheet.grain != .none && p.grain != .none {
+            return sheet.grain == p.grain ? [(w: p.length, h: p.width, rot: false)] : [(w: p.width, h: p.length, rot: true)]
+        }
+        var out: [(w: Double, h: Double, rot: Bool)] = [(w: p.length, h: p.width, rot: false)]
+        if p.canRotate && abs(p.length - p.width) > 1e-9 { out.append((w: p.width, h: p.length, rot: true)) }
+        return out
+    }
+
+    // MARK: البقايا
+    public struct Offcut: Equatable, Sendable {
+        public var x, y, length, width: Double
+    }
+
+    /// المستطيلات المتبقية غير المتداخلة (الأكبر أولاً) بعد خصم القطع وسماكة الشفرة.
+    public static func offcuts(of layout: SheetLayout, settings: CutSettings, minSide: Double = 150) -> [Offcut] {
+        let k = settings.kerf, m = settings.edgeMargin
+        var free = [Offcut(x: m, y: m, length: layout.sheet.length - 2 * m, width: layout.sheet.width - 2 * m)]
+
+        /// يطرح مستطيلاً (موسعاً بالشفرة) من كل المساحات الحرة.
+        func subtract(x: Double, y: Double, length: Double, width: Double) {
+            let x0 = x - k, y0 = y - k, x1 = x + length + k, y1 = y + width + k
+            var next: [Offcut] = []
+            for f in free {
+                let fx1 = f.x + f.length, fy1 = f.y + f.width
+                if x0 >= fx1 || x1 <= f.x || y0 >= fy1 || y1 <= f.y { next.append(f); continue }
+                if x0 > f.x { next.append(Offcut(x: f.x, y: f.y, length: x0 - f.x, width: f.width)) }
+                if x1 < fx1 { next.append(Offcut(x: x1, y: f.y, length: fx1 - x1, width: f.width)) }
+                if y0 > f.y { next.append(Offcut(x: f.x, y: f.y, length: f.length, width: y0 - f.y)) }
+                if y1 < fy1 { next.append(Offcut(x: f.x, y: y1, length: f.length, width: fy1 - y1)) }
+            }
+            free = next.filter { $0.length >= minSide && $0.width >= minSide }
+        }
+
+        for p in layout.placements { subtract(x: p.x, y: p.y, length: p.length, width: p.width) }
+        var out: [Offcut] = []
+        while let biggest = free.max(by: { $0.length * $0.width < $1.length * $1.width }) {
+            out.append(biggest)
+            subtract(x: biggest.x, y: biggest.y, length: biggest.length, width: biggest.width)
+        }
+        return out
     }
 
     private static func scoreFor(_ c: Choice, _ r: Rect, _ w: Double, _ h: Double) -> Double {

@@ -71,3 +71,21 @@ public enum CostCalculator {
                            sellingPrice: selling, netProfit: profit)
     }
 }
+
+extension CostCalculator {
+    /// بنود تكلفة الألواح الجديدة (البقايا لا تكلفة لها) مجمعة حسب الخامة والسماكة والسعر.
+    public static func sheetItems(_ layouts: [SheetLayout]) -> [CostItem] {
+        var order: [String] = []
+        var groups: [String: CostItem] = [:]
+        for l in layouts where l.sheet.offcutID == nil {
+            let name = "[تلقائي] ألواح \(l.sheet.label ?? "") \(NumberParser.format(l.sheet.thickness)) مم"
+            let key = "\(name)|\(l.sheet.price)"
+            if groups[key] == nil {
+                order.append(key)
+                groups[key] = CostItem(name: name, category: .sheets, quantity: 0, unitPrice: l.sheet.price)
+            }
+            groups[key]?.quantity += 1
+        }
+        return order.compactMap { groups[$0] }
+    }
+}

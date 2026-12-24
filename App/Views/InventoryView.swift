@@ -6,6 +6,7 @@ struct InventoryView: View {
     @Environment(\.modelContext) private var ctx
     @Query(sort: \InventoryItem.name) private var items: [InventoryItem]
     @Query(sort: \StockMovement.date, order: .reverse) private var movements: [StockMovement]
+    @Query(sort: \OffcutRecord.createdAt, order: .reverse) private var offcuts: [OffcutRecord]
     @State private var editing: InventoryItem?
     @State private var showNew = false
     @State private var adjust: (item: InventoryItem, add: Bool)?
@@ -46,6 +47,14 @@ struct InventoryView: View {
                     }
                 }
             }
+            Section("بقايا الألواح (\(offcuts.count))") {
+                ForEach(offcuts) { o in
+                    VStack(alignment: .leading) {
+                        Text("\(o.materialName) \(NumberParser.format(o.thickness)) مم — \(NumberParser.format(o.length)) × \(NumberParser.format(o.width))")
+                        Text(o.source).font(.caption).foregroundStyle(.secondary)
+                    }
+                }.onDelete { for i in $0 { ctx.delete(offcuts[i]) }; try? ctx.save() }
+            }
             Section("آخر الحركات") {
                 ForEach(movements.prefix(15)) { m in
                     HStack {
@@ -56,7 +65,7 @@ struct InventoryView: View {
                 }
             }
         }
-        .overlay { if items.isEmpty { ContentUnavailableView("المخزون فارغ", systemImage: "shippingbox", description: Text("أضف المواد المتوفرة لديك")) } }
+        .overlay { if items.isEmpty && offcuts.isEmpty { ContentUnavailableView("المخزون فارغ", systemImage: "shippingbox", description: Text("أضف المواد المتوفرة لديك")) } }
         .navigationTitle("المخزون")
         .toolbar { Button { showNew = true } label: { Image(systemName: "plus") } }
         .sheet(isPresented: $showNew) { ItemForm(item: nil) }

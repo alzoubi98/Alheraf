@@ -182,9 +182,9 @@ enum PDFReport {
         let ls = p.cutLayouts
         if ls.isEmpty { w.para("لم يتم تشغيل التقطيع بعد.", color: .gray); return }
         let used = ls.reduce(0) { $0 + $1.usedArea }, total = ls.reduce(0) { $0 + $1.totalArea }
-        w.para("الألواح: \(ls.count) — الهدر: \(n(WoodworkMath.wastePercent(usedArea: used, totalArea: total)))% — التكلفة: \(n(Double(ls.count) * (ls.first?.sheet.price ?? 0))) \(p.currency)")
+        w.para("الألواح: \(ls.count) — الهدر: \(n(WoodworkMath.wastePercent(usedArea: used, totalArea: total)))% — التكلفة: \(n(ls.reduce(0) { $0 + $1.sheet.price })) \(p.currency)")
         for l in ls {
-            w.para("اللوح \(l.id) — \(n(l.sheet.length)) × \(n(l.sheet.width)) مم — هدر \(n(l.wastePercent))%", size: 12, bold: true)
+            w.para("اللوح \(l.id) \(l.sheet.offcutID == nil ? "" : "(من البقايا) ")— \(l.sheet.label ?? "") \(n(l.sheet.thickness)) مم — \(n(l.sheet.length)) × \(n(l.sheet.width)) مم — هدر \(n(l.wastePercent))%", size: 12, bold: true)
             w.image(layoutImage(l), maxH: 170)
             w.row(["الترتيب", "القطعة", "الطول", "العرض", "X", "Y"], widths: [0.12, 0.28, 0.15, 0.15, 0.15, 0.15], bold: true)
             for pl in l.placements { w.row(["\(pl.cutOrder)", pl.name + (pl.rotated ? " ↻" : ""), n(pl.length), n(pl.width), n(pl.x), n(pl.y)], widths: [0.12, 0.28, 0.15, 0.15, 0.15, 0.15]) }
