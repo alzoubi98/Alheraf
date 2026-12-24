@@ -12,6 +12,7 @@ enum PanelRenderer {
         case .shelfPin: return .systemBlue
         case .hingeCup, .hingePlate: return .systemPurple
         case .slide: return .systemGreen
+        case .handle: return .systemRed
         }
     }
 
@@ -103,6 +104,7 @@ struct ManufacturingList: View {
                 row("المفصلات", "\(plan.hingeCount)")
                 row("أزواج سكك الأدراج", "\(plan.slidePairs)")
                 row("حوامل الرفوف", "\(plan.shelfPins)")
+                row("المقابض", "\(plan.handleCount)")
                 row("براغي/ثقوب التجميع", "\(screwCount(plan))")
                 row("طول شريط التلبيس", "\(NumberParser.format(plan.bandingLength / 1000, maxFractionDigits: 2)) م")
             }

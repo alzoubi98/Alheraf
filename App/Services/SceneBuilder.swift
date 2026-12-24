@@ -108,10 +108,10 @@ enum SceneBuilder {
         let edge = color.shaded(0.88)
 
         if visible("side") {
-            add(root, "side:L", t, H, bodyDepth, pos(-e, 0, zBody), color)
-            add(root, "side:R", t, H, bodyDepth, pos(W - t + e, 0, zBody), color)
+            add(root, "side:L", t, c.sideHeight, bodyDepth, pos(-e, 0, zBody), color)
+            add(root, "side:R", t, c.sideHeight, bodyDepth, pos(W - t + e, 0, zBody), color)
         }
-        add(root, "top", c.innerWidth, t, bodyDepth, pos(t, H - t + e, zBody), edge)
+        add(root, "top", W, t, bodyDepth, pos(0, H - t + e, zBody), edge)
         add(root, "bottom", c.innerWidth, t, bodyDepth, pos(t, -e * 0.5, zBody), edge)
         if c.hasBack && visible("back") {
             add(root, "back", W - 2, H - 2, c.backThickness, pos(1, 1, -e), color.shaded(0.75))
@@ -135,7 +135,10 @@ enum SceneBuilder {
                 add(group, name, spec.bottomWidth, c.backThickness, spec.bottomLength, pos(x, y, z0), color.shaded(0.8))
                 let faceColor = o.mode == .interior ? front.withAlphaComponent(0.3) : front
                 add(group, name, f.width, f.height, t, pos(f.x, f.y, D + 1), faceColor)
-                add(group, name, min(128, f.width * 0.4), 12, 22, pos(f.x + (f.width - min(128, f.width * 0.4)) / 2, f.y + f.height / 2 - 6, D + t + 1), UIColor.darkGray)
+                if c.handleStyle != .none {
+                    let gw = c.handleStyle == .knob ? 28 : min(c.handlePitch + 30, f.width * 0.8)
+                    add(group, name, gw, c.handleStyle == .knob ? 28 : 12, 22, pos(f.x + (f.width - gw) / 2, f.y + f.height / 2 - 6, D + t + 1), UIColor.darkGray)
+                }
                 let pulled = o.mode == .open ? spec.slideLength * 0.7 : 0
                 group.position = SCNVector3(0, 0, Float((pulled + e * 1.6) / 1000))
                 root.addChildNode(group)
@@ -151,9 +154,13 @@ enum SceneBuilder {
                 pivot.position = pos(hingeX, d.y, D + 1 + e * 1.6)
                 let startX = d.hingeLeft ? 0 : -d.width
                 add(pivot, name, d.width, d.height, t, SCNVector3(startX / 1000, 0, 0), front)
-                let handleX = d.hingeLeft ? d.width - 40 : -d.width + 28
-                let handleH = min(160, d.height * 0.3)
-                add(pivot, name, 12, handleH, 22, SCNVector3(handleX / 1000, (d.height - handleH) / 2000, t / 1000), UIColor.darkGray)
+                if c.handleStyle != .none {
+                    let handleX = d.hingeLeft ? d.width - 40 : -d.width + 40
+                    let knob = c.handleStyle == .knob
+                    let hw = knob ? 28.0 : 12
+                    let hh = knob ? 28.0 : min(c.handlePitch + 30, d.height * 0.8)
+                    add(pivot, name, hw, hh, 22, SCNVector3((handleX - hw / 2) / 1000, (d.height - hh) / 2000, t / 1000), UIColor.darkGray)
+                }
                 if o.mode == .open { pivot.eulerAngles.y = d.hingeLeft ? -1.75 : 1.75 }
                 root.addChildNode(pivot)
             }
@@ -165,8 +172,9 @@ enum SceneBuilder {
             if visible("shelves") {
                 for sh in s.shelves {
                     let col = conflicts.contains(sh.id) ? UIColor.systemRed : color.shaded(1.08)
-                    add(root, "shelf:\(si):\(sh.id.uuidString)", s.width - 1, t, bodyDepth - 2,
-                        pos(x + 0.5, t + sh.y, zBody + e * 0.6), col)
+                    let gap = sh.isFixed ? 0.0 : 0.5
+                    add(root, "shelf:\(si):\(sh.id.uuidString)", s.width - gap * 2, t, bodyDepth - gap * 4,
+                        pos(x + gap, t + sh.y, zBody + e * 0.6), col)
                 }
             }
             if si < c.sections.count - 1 && visible("dividers") {

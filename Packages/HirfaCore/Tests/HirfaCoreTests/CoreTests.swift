@@ -439,3 +439,50 @@ final class EditingTests: XCTestCase {
         XCTAssertTrue(c.validate().isEmpty, "\(c.validate())")
     }
 }
+
+final class ConstructionTests: XCTestCase {
+    func testTopSitsOnSides() {
+        let c = Cabinet(height: 2000, width: 1000, depth: 556, thickness: 18)
+        let parts = c.parts()
+        XCTAssertEqual(parts.first { $0.name == "جانب" }?.length, 1982)
+        XCTAssertEqual(parts.first { $0.name == "سقف" }?.length, 1000)
+        XCTAssertEqual(parts.first { $0.name == "قاعدة" }?.length, 964)
+        let top = ManufacturingPlan.make(c).panels.first { $0.name == "سقف" }!
+        XCTAssertEqual(top.width, 1000)
+        XCTAssertTrue(top.holes.contains { $0.x == 9 })
+        XCTAssertTrue(top.holes.contains { $0.x == 991 })
+    }
+
+    func testTemplatesAreValid() {
+        for t in CabinetTemplate.allCases {
+            var c = t.make()
+            XCTAssertTrue(c.validate().isEmpty, "\(t): \(c.validate())")
+            for h in HandleStyle.allCases {
+                c.handle = h
+                for p in ManufacturingPlan.make(c).panels {
+                    for hole in p.holes {
+                        XCTAssertTrue(hole.x >= 0 && hole.x <= p.width && hole.y >= 0 && hole.y <= p.height, "\(t) \(p.name): \(hole)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testFixedShelfIsSeparatePart() throws {
+        var c = Cabinet()
+        c.sections[0].shelves[1].fixed = true
+        XCTAssertEqual(c.parts().first { $0.name == "قاطع أفقي قسم 1" }?.quantity, 1)
+        XCTAssertEqual(c.parts().first { $0.name == "رف قسم 1" }?.quantity, 2)
+        XCTAssertEqual(ManufacturingPlan.make(c).shelfPins, 8)
+    }
+
+    func testKitchenUnitsAvoidOpenings() {
+        var k = KitchenDesign(shape: .straight, room: KitchenRoom(wall1Length: 4000, openings: [
+            KitchenOpening(kind: .window, wall: 0, offset: 2000, width: 1000)]))
+        let upper = KitchenUnit(type: .wall, wall: 0, offset: 0, width: 600, height: 720, depth: 330, isUpper: true, name: "علوية")
+        let lower = KitchenUnit(type: .base, wall: 0, offset: 0, width: 600, height: 870, depth: 600, isUpper: false, name: "سفلية")
+        k.units = [upper, lower]
+        XCTAssertFalse(KitchenGenerator.move(unit: upper.id, toOffset: 2200, in: &k))
+        XCTAssertTrue(KitchenGenerator.move(unit: lower.id, toOffset: 2200, in: &k))
+    }
+}

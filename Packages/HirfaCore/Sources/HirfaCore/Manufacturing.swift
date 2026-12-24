@@ -3,7 +3,7 @@ import Foundation
 /// ثقب على وجه القطعة. الأصل أسفل يسار الرسم، بالمليمتر.
 public struct Hole: Equatable, Sendable {
     public enum Kind: String, Sendable {
-        case assembly, shelfPin, hingeCup, hingePlate, slide
+        case assembly, shelfPin, hingeCup, hingePlate, slide, handle
         public var arabicName: String {
             switch self {
             case .assembly: return "تجميع"
@@ -11,6 +11,7 @@ public struct Hole: Equatable, Sendable {
             case .hingeCup: return "كأس مفصلة"
             case .hingePlate: return "قاعدة مفصلة"
             case .slide: return "مجرى درج"
+            case .handle: return "مقبض"
             }
         }
     }
@@ -79,6 +80,7 @@ public struct ManufacturingPlan: Equatable, Sendable {
     public var hingeCount: Int
     public var slidePairs: Int
     public var shelfPins: Int
+    public var handleCount: Int
     public var bandingLength: Double { panels.reduce(0) { $0 + $1.bandingLength } }
 
     public static func make(_ c: Cabinet) -> ManufacturingPlan {
@@ -100,8 +102,14 @@ public struct ManufacturingPlan: Equatable, Sendable {
             var out: [Hole] = []
             let s = c.sections[si]
             for sh in s.shelves {
-                for x in [37.0, depth - 37] {
-                    out.append(Hole(x: x, y: base + sh.y - 2.5, diameter: 5, depth: 10, kind: .shelfPin))
+                if sh.isFixed {
+                    for x in [endX, depth - endX] {
+                        out.append(Hole(x: x, y: base + sh.y + t / 2, diameter: 7, depth: 0, kind: .assembly))
+                    }
+                } else {
+                    for x in [37.0, depth - 37] {
+                        out.append(Hole(x: x, y: base + sh.y - 2.5, diameter: 5, depth: 10, kind: .shelfPin))
+                    }
                 }
             }
             if let box = c.drawerBox(section: si) {
@@ -130,27 +138,47 @@ public struct ManufacturingPlan: Equatable, Sendable {
             return out
         }
 
-        let assembly: [Hole] = [t / 2, c.height - t / 2].flatMap { y in
-            [endX, depth - endX].map { Hole(x: $0, y: y, diameter: 7, depth: 0, kind: .assembly) }
+        // براغي القاعدة تمر عبر الجانبين
+        let assembly: [Hole] = [endX, depth - endX].map { Hole(x: $0, y: t / 2, diameter: 7, depth: 0, kind: .assembly) }
+
+        /// ثقوب المقبض على واجهة بعرض w وارتفاع h حول مركز (cx, cy).
+        func handleHoles(cx: Double, cy: Double, h: Double, w: Double, vertical: Bool) -> [Hole] {
+            let pitch = c.handlePitch
+            switch c.handleStyle {
+            case .none: return []
+            case .knob: return [Hole(x: cx, y: cy, diameter: 5, depth: 0, kind: .handle)]
+            case .bar:
+                guard (vertical ? h : w) >= pitch + 40 else { return [Hole(x: cx, y: cy, diameter: 5, depth: 0, kind: .handle)] }
+                return [-pitch / 2, pitch / 2].map {
+                    Hole(x: vertical ? cx : cx + $0, y: vertical ? cy + $0 : cy, diameter: 5, depth: 0, kind: .handle)
+                }
+            }
         }
         let last = c.sections.count - 1
         if last >= 0 {
-            add("جانب أيسر", depth, c.height, t, holes: assembly + faceHoles(section: 0, base: t, hingedHere: true, leftSide: true),
+            add("جانب أيسر", depth, c.sideHeight, t, holes: assembly + faceHoles(section: 0, base: t, hingedHere: true, leftSide: true),
                 banding: [.left], notes: ["الوجه المرسوم هو الداخلي، والحافة اليسرى في الرسم هي الأمامية"])
-            add("جانب أيمن", depth, c.height, t, holes: assembly + faceHoles(section: last, base: t, hingedHere: true, leftSide: false),
+            add("جانب أيمن", depth, c.sideHeight, t, holes: assembly + faceHoles(section: last, base: t, hingedHere: true, leftSide: false),
                 banding: [.left], notes: ["الوجه المرسوم هو الداخلي، والحافة اليسرى في الرسم هي الأمامية"])
         }
 
-        // القاعدة والسقف: x من اليسار، y من الأمام
-        var dividerHoles: [Hole] = []
+        // السقف فوق الجانبين: البراغي تمر من السقف إلى رأس كل جانب وقاطع. x من اليسار، y من الأمام
+        var topHoles: [Hole] = []
+        var bottomHoles: [Hole] = []
+        let ys = [endX, depth - endX]
+        for x in [t / 2, c.width - t / 2] {
+            for y in ys { topHoles.append(Hole(x: x, y: y, diameter: 7, depth: 0, kind: .assembly)) }
+        }
         for i in 0..<max(0, last) {
-            let x = c.sectionX(i) + c.sections[i].width + t / 2 - t
-            for y in [endX, depth - endX] {
-                dividerHoles.append(Hole(x: x, y: y, diameter: 7, depth: 0, kind: .assembly))
+            let x = c.sectionX(i) + c.sections[i].width + t / 2
+            for y in ys {
+                topHoles.append(Hole(x: x, y: y, diameter: 7, depth: 0, kind: .assembly))
+                bottomHoles.append(Hole(x: x - t, y: y, diameter: 7, depth: 0, kind: .assembly))
             }
         }
-        add("سقف", c.innerWidth, depth, t, holes: dividerHoles, banding: [.bottom], notes: ["الحافة السفلية في الرسم هي الأمامية"])
-        add("قاعدة", c.innerWidth, depth, t, holes: dividerHoles, banding: [.bottom], notes: ["الحافة السفلية في الرسم هي الأمامية"])
+        add("سقف", c.width, depth, t, holes: topHoles, banding: [.bottom, .left, .right],
+            notes: ["يركب فوق الجانبين", "الحافة السفلية في الرسم هي الأمامية"])
+        add("قاعدة", c.innerWidth, depth, t, holes: bottomHoles, banding: [.bottom], notes: ["تركب بين الجانبين", "الحافة السفلية في الرسم هي الأمامية"])
 
         for i in 0..<max(0, last) {
             add("قاطع \(i + 1) — الوجه الأيسر", depth, c.innerHeight, t,
@@ -162,8 +190,11 @@ public struct ManufacturingPlan: Equatable, Sendable {
                 notes: ["نفس القطعة السابقة، ثقوب الوجه المجاور للقسم \(i + 2)"])
         }
 
-        for (i, s) in c.sections.enumerated() where !s.shelves.isEmpty {
-            add("رف قسم \(i + 1)", s.width - 1, depth - 2, t, qty: s.shelves.count, banding: [.bottom])
+        for (i, s) in c.sections.enumerated() {
+            let fixed = s.shelves.filter(\.isFixed).count
+            let loose = s.shelves.count - fixed
+            if loose > 0 { add("رف قسم \(i + 1)", s.width - 1, depth - 2, t, qty: loose, banding: [.bottom]) }
+            if fixed > 0 { add("قاطع أفقي قسم \(i + 1)", s.width, depth, t, qty: fixed, banding: [.bottom], notes: ["يثبت ببراغي من الجانبين"]) }
         }
 
         if c.hasBack {
@@ -177,13 +208,15 @@ public struct ManufacturingPlan: Equatable, Sendable {
                 let cups = DoorCalculator.hingePositions(height: d.height, count: n).map {
                     Hole(x: x, y: $0, diameter: DoorCalculator.cupDiameter, depth: DoorCalculator.cupDepth, kind: .hingeCup)
                 }
-                add("باب \(k + 1) قسم \(i + 1)", d.width, d.height, t, holes: cups, banding: .all,
+                let grip = handleHoles(cx: d.hingeLeft ? d.width - 40 : 40, cy: d.height / 2, h: d.height, w: d.width, vertical: true)
+                add("باب \(k + 1) قسم \(i + 1)", d.width, d.height, t, holes: cups + grip, banding: .all,
                     notes: ["الرسم يظهر الوجه الخلفي معكوساً أفقياً عند التنفيذ من الخلف", d.hingeLeft ? "المفصلات يساراً" : "المفصلات يميناً"])
             }
             let fronts = c.drawerFronts(section: i)
             for (k, f) in fronts.prefix(2).enumerated() {
                 add(k == 0 ? "واجهة درج سفلي قسم \(i + 1)" : "واجهة درج قسم \(i + 1)", f.width, f.height, t,
-                    qty: k == 0 ? 1 : fronts.count - 1, banding: .all, notes: ["تثبت على صندوق الدرج من الداخل ببراغي"])
+                    qty: k == 0 ? 1 : fronts.count - 1,
+                    holes: handleHoles(cx: f.width / 2, cy: f.height / 2, h: f.height, w: f.width, vertical: false), banding: .all, notes: ["تثبت على صندوق الدرج من الداخل ببراغي"])
             }
             if !fronts.isEmpty, let box = c.drawerBox(section: i) {
                 let n = s.drawers
@@ -212,15 +245,15 @@ public struct ManufacturingPlan: Equatable, Sendable {
             "تثبيت القاعدة بين الجانبين"
         ]
         if c.sections.count > 1 { asm.append("تثبيت القواطع على القاعدة") }
-        asm.append("تثبيت السقف")
+        asm.append("وضع السقف فوق الجانبين وتثبيته ببراغي من الأعلى")
         if c.hasBack { asm.append("ضبط الزوايا بقياس القطرين ثم تثبيت الظهر") }
         if c.sections.contains(where: { !$0.shelves.isEmpty }) { asm.append("وضع حوامل الرفوف ثم الرفوف") }
         if c.drawerCount > 0 { asm.append("إدخال صناديق الأدراج ثم ضبط الواجهات بخلوص 3 مم من الأسفل إلى الأعلى") }
         if c.doorCount > 0 { asm.append("تعليق الأبواب وضبط المفصلات") }
         asm.append("تثبيت الخزانة على الجدار إن كانت عالية، ثم تركيب المقابض")
 
-        let pins = c.sections.reduce(0) { $0 + $1.shelves.count * 4 }
+        let pins = c.sections.reduce(0) { $0 + $1.shelves.filter { !$0.isFixed }.count * 4 }
         return ManufacturingPlan(panels: panels, manufacturingSteps: steps, assemblySteps: asm,
-                                 hingeCount: c.hingeCount, slidePairs: c.drawerCount, shelfPins: pins)
+                                 hingeCount: c.hingeCount, slidePairs: c.drawerCount, shelfPins: pins, handleCount: c.handleCount)
     }
 }

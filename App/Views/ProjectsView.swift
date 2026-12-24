@@ -12,6 +12,7 @@ struct NewProjectView: View {
     @State private var details = ""
     @State private var currency = Prefs.currency
     @State private var notes = ""
+    @State private var template: CabinetTemplate = .wardrobe
     var onCreate: ((Project) -> Void)? = nil
 
     var body: some View {
@@ -21,6 +22,11 @@ struct NewProjectView: View {
                     TextField("اسم المشروع", text: $name)
                     Picker("النوع", selection: $kind) {
                         ForEach(ProjectKind.allCases, id: \.self) { Text($0.arabicName).tag($0) }
+                    }
+                    if [.cabinet, .bedroom, .custom].contains(kind) {
+                        Picker("القالب", selection: $template) {
+                            ForEach(CabinetTemplate.allCases) { Text($0.arabicName).tag($0) }
+                        }
                     }
                     TextField("اسم العميل (اختياري)", text: $client)
                     CurrencyPicker(currency: $currency)
@@ -44,7 +50,7 @@ struct NewProjectView: View {
         let p = Project(name: name.trimmingCharacters(in: .whitespaces), kind: kind, client: client,
                         details: details, currency: currency, notes: notes)
         switch kind {
-        case .cabinet, .bedroom, .custom: p.cabinet = Cabinet(name: p.name, kind: .wardrobe)
+        case .cabinet, .bedroom, .custom: p.cabinet = template.make(name: p.name)
         case .kitchen: p.kitchen = KitchenGenerator.generate(shape: .straight, room: KitchenRoom(wall1Length: 3000))
         case .general: break
         }

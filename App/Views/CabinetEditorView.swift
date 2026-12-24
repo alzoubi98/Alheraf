@@ -35,6 +35,7 @@ struct CabinetEditorView: View {
                 selectionSection
                 dimensionsSection
                 layoutSection
+                hardwareSection
                 appearanceSection
                 partsSection
             }
@@ -105,7 +106,8 @@ struct CabinetEditorView: View {
             NumberField(title: "ارتفاعه عن أسفل الخزانة", value: Binding(
                 get: { shelf.y + cabinet.thickness },
                 set: { v in cabinet.moveShelf(section: si, shelf: shelf.id, toY: v - cabinet.thickness) }), unit: "mm")
-            info("العرض × العمق × السماكة", "\(fmt(cabinet.sections[si].width - 1)) × \(fmt(cabinet.shelfDepth - 2)) × \(fmt(cabinet.thickness))")
+            info("العرض × العمق × السماكة", "\(fmt(cabinet.sections[si].width - (shelf.isFixed ? 0 : 1))) × \(fmt(cabinet.shelfDepth - (shelf.isFixed ? 0 : 2))) × \(fmt(cabinet.thickness))")
+            Toggle("قاطع أفقي ثابت", isOn: fixedShelf(si, shelf.id))
             Button("نسخ الرف") {
                 if let id = cabinet.addShelf(section: si) { options.selected = "shelf:\(si):\(id.uuidString)" }
             }
@@ -171,8 +173,32 @@ struct CabinetEditorView: View {
         }
     }
 
+    private var hardwareSection: some View {
+        Section("المقابض") {
+            Picker("النوع", selection: Binding(get: { cabinet.handleStyle }, set: { cabinet.handle = $0 })) {
+                ForEach(HandleStyle.allCases, id: \.self) { Text($0.arabicName).tag($0) }
+            }
+            if cabinet.handleStyle == .bar {
+                Picker("المسافة بين الثقبين", selection: Binding(get: { cabinet.handlePitch }, set: { cabinet.handleSpacing = $0 })) {
+                    ForEach([96.0, 128, 160, 192], id: \.self) { Text("\(fmt($0)) مم").tag($0) }
+                }
+            }
+        }
+    }
+
     private var layoutSection: some View {
         Section("الأقسام والرفوف") {
+            Menu {
+                ForEach(CabinetTemplate.allCases) { t in
+                    Button(t.arabicName) {
+                        var c = t.make(name: cabinet.name)
+                        c.materialName = cabinet.materialName
+                        cabinet = c
+                        shelfCount = c.sections.first?.shelves.count ?? 0
+                        options.selected = nil
+                    }
+                }
+            } label: { Label("تطبيق قالب (يمكن التراجع)", systemImage: "square.grid.2x2") }
             Picker("النوع", selection: $cabinet.kind) {
                 Text("ملابس").tag(CabinetKind.wardrobe); Text("مطبخ سفلي").tag(CabinetKind.kitchenBase)
                 Text("مطبخ علوي").tag(CabinetKind.kitchenWall); Text("تخزين").tag(CabinetKind.storage)
@@ -242,6 +268,14 @@ struct CabinetEditorView: View {
     private func fmt(_ v: Double) -> String { NumberParser.format(v, maxFractionDigits: 1) }
     private func info(_ a: String, _ b: String) -> some View {
         HStack { Text(a); Spacer(); Text(b).monospacedDigit().foregroundStyle(.secondary) }.font(.footnote)
+    }
+    private func fixedShelf(_ si: Int, _ id: UUID) -> Binding<Bool> {
+        Binding(get: { cabinet.sections[safe: si]?.shelves.first { $0.id == id }?.isFixed ?? false },
+                set: { v in
+                    guard cabinet.sections.indices.contains(si),
+                          let k = cabinet.sections[si].shelves.firstIndex(where: { $0.id == id }) else { return }
+                    cabinet.sections[si].shelves[k].fixed = v
+                })
     }
     private func drawerCount(_ i: Int) -> Binding<Int> {
         Binding(get: { cabinet.sections[safe: i]?.drawers ?? 0 }, set: { cabinet.setDrawers(section: i, count: $0) })

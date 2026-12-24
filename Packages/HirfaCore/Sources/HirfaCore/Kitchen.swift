@@ -43,6 +43,8 @@ public struct KitchenRoom: Codable, Equatable, Sendable {
     public var width: Double          // عرض الغرفة (للمتوازي والجزيرة)
     public var height: Double
     public var openings: [KitchenOpening]
+    /// طول الجدار الثالث (حرف U). nil = مثل الثاني.
+    public var wall3Length: Double?
     public init(wall1Length: Double, wall2Length: Double = 0, width: Double = 0, height: Double = 2600, openings: [KitchenOpening] = []) {
         self.wall1Length = wall1Length; self.wall2Length = wall2Length; self.width = width
         self.height = height; self.openings = openings
@@ -79,7 +81,8 @@ public enum KitchenGenerator {
             return [(0, room.wall1Length, 0), (1, max(0, room.wall2Length - depth), depth)]
         case .uShape:
             let side = max(0, room.wall2Length - depth)
-            return [(0, room.wall1Length, 0), (1, side, depth), (2, side, depth)]
+            let third = max(0, (room.wall3Length ?? room.wall2Length) - depth)
+            return [(0, room.wall1Length, 0), (1, side, depth), (2, third, depth)]
         case .parallel:
             return [(0, room.wall1Length, 0), (1, room.wall1Length, 0)]
         }
@@ -173,11 +176,23 @@ public enum KitchenGenerator {
         return d
     }
 
+    /// هل تتقاطع الوحدة مع باب أو عمود (أي وحدة) أو نافذة (العلوية والطويلة)؟
+    public static func isBlocked(_ u: KitchenUnit, in d: KitchenDesign) -> Bool {
+        let tall = u.isUpper || u.type == .tall || u.type == .fridge
+        return d.room.openings.contains { o in
+            let applies = o.kind == .door || o.kind == .column || (o.kind == .window && tall)
+            return applies && o.wall == u.wall && u.offset < o.offset + o.width - 1e-6 && u.offset + u.width > o.offset + 1e-6
+        }
+    }
+
     /// يحرك وحدة بعد التحقق من الحدود وعدم التداخل مع وحدات مماثلة على الجدار نفسه.
     @discardableResult
     public static func move(unit id: UUID, toOffset newOffset: Double, in design: inout KitchenDesign) -> Bool {
         guard let i = design.units.firstIndex(where: { $0.id == id }) else { return false }
         let u = design.units[i]
+        var moved = u
+        moved.offset = newOffset
+        if isBlocked(moved, in: design) { return false }
         let lens = wallLengths(shape: design.shape, room: design.room, depth: design.baseDepth)
         guard let w = lens.first(where: { $0.wall == u.wall }) else {
             // جزيرة أو جدار مخصص: حدود الجدار الأول
@@ -203,6 +218,7 @@ public enum KitchenGenerator {
         if let v = depth { u.depth = v }
         guard u.width >= 200, u.height >= 200, u.depth >= 200 else { return false }
         let old = design.units[i]
+        if isBlocked(u, in: design) && !isBlocked(old, in: design) { return false }
         design.units[i] = u
         // تحقق من التداخل بعد التغيير
         for (j, o) in design.units.enumerated() where j != i && o.wall == u.wall && o.isUpper == u.isUpper {

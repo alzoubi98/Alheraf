@@ -70,7 +70,12 @@ struct CostView: View {
         if let c = project.cabinet, c.drawerCount > 0 {
             items.append(CostItem(name: "[تلقائي] سكك أدراج (زوج)", category: .slides, quantity: Double(c.drawerCount), unitPrice: 0))
         }
+        if let c = project.cabinet, c.handleCount > 0 {
+            items.append(CostItem(name: "[تلقائي] مقابض", category: .handles, quantity: Double(c.handleCount), unitPrice: 0))
+        }
         if let k = project.kitchen {
+            let handles = KitchenGenerator.cabinets(k).reduce(0) { $0 + $1.handleCount }
+            if handles > 0 { items.append(CostItem(name: "[تلقائي] مقابض المطبخ", category: .handles, quantity: Double(handles), unitPrice: 0)) }
             let slides = KitchenGenerator.cabinets(k).reduce(0) { $0 + $1.drawerCount }
             if slides > 0 { items.append(CostItem(name: "[تلقائي] سكك المطبخ (زوج)", category: .slides, quantity: Double(slides), unitPrice: 0)) }
             let hinges = KitchenGenerator.cabinets(k).reduce(0) { $0 + $1.hingeCount }

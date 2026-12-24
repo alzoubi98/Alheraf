@@ -44,6 +44,11 @@ struct KitchenEditorView: View {
                     }
                     NumberField(title: "طول الجدار الأول", value: $design.room.wall1Length, unit: "mm")
                     if [.lShape, .uShape].contains(shape) { NumberField(title: "طول الجدار الثاني", value: $design.room.wall2Length, unit: "mm") }
+                    if shape == .uShape {
+                        NumberField(title: "طول الجدار الثالث", value: Binding(
+                            get: { design.room.wall3Length ?? design.room.wall2Length },
+                            set: { design.room.wall3Length = $0 }), unit: "mm")
+                    }
                     if [.parallel, .island, .uShape].contains(shape) { NumberField(title: "عرض الغرفة", value: $design.room.width, unit: "mm") }
                     NumberField(title: "ارتفاع الغرفة", value: $design.room.height, unit: "mm")
                     Button { generate() } label: { Label("إنشاء التصميم من القياسات", systemImage: "wand.and.stars") }
@@ -63,6 +68,9 @@ struct KitchenEditorView: View {
                             Button(label(k)) { design.room.openings.append(KitchenOpening(kind: k, wall: 0, offset: 0, width: k == .door ? 900 : 600)) }
                         }
                     } label: { Label("إضافة", systemImage: "plus") }
+                    if design.units.contains(where: { KitchenGenerator.isBlocked($0, in: design) }) {
+                        Label("توجد وحدات تتقاطع مع باب أو عمود أو نافذة", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.footnote)
+                    }
                     Text("أعد الإنشاء بعد تعديل الفتحات ليتجنبها التصميم (الأبواب والأعمدة).").font(.caption).foregroundStyle(.secondary)
                 }
 
@@ -153,6 +161,7 @@ struct KitchenEditorView: View {
         guard start + u.width <= limit + 1e-6 else { message = "لا توجد مساحة لنسخة من الوحدة"; return }
         let copy = KitchenUnit(type: u.type, wall: u.wall, offset: start, width: u.width, height: u.height,
                                depth: u.depth, isUpper: u.isUpper, name: u.name)
+        guard !KitchenGenerator.isBlocked(copy, in: design) else { message = "موضع النسخة يقع على باب أو نافذة"; return }
         design.units.append(copy)
         selected = copy.id; message = nil
     }
@@ -163,7 +172,7 @@ struct KitchenEditorView: View {
             NumberField(title: "الارتفاع", value: Binding(get: { u.height }, set: { setSize(u.id, h: $0) }), unit: "mm")
             NumberField(title: "العمق", value: Binding(get: { u.depth }, set: { setSize(u.id, d: $0) }), unit: "mm")
             NumberField(title: "الموضع على الجدار", value: Binding(get: { u.offset }, set: { v in
-                if !KitchenGenerator.move(unit: u.id, toOffset: v, in: &design) { message = "الموضع غير صالح (تداخل أو خارج الجدار)" } else { message = nil }
+                if !KitchenGenerator.move(unit: u.id, toOffset: v, in: &design) { message = "الموضع غير صالح (تداخل أو خارج الجدار أو فوق فتحة)" } else { message = nil }
             }), unit: "mm")
             Button("نسخ الوحدة") { duplicate(u) }
             NavigationLink("تعليمات تصنيع هذه الوحدة") {
@@ -176,7 +185,7 @@ struct KitchenEditorView: View {
 
     private func setSize(_ id: UUID, w: Double? = nil, h: Double? = nil, d: Double? = nil) {
         guard (w ?? 200) >= 200, (h ?? 200) >= 200, (d ?? 200) >= 200 else { return }
-        if !KitchenGenerator.resize(unit: id, width: w, height: h, depth: d, in: &design) { message = "التغيير يسبب تداخلاً مع وحدة مجاورة" } else { message = nil }
+        if !KitchenGenerator.resize(unit: id, width: w, height: h, depth: d, in: &design) { message = "التغيير يسبب تداخلاً مع وحدة مجاورة أو فتحة" } else { message = nil }
     }
 
     private func label(_ k: KitchenOpening.Kind) -> String {
@@ -195,8 +204,10 @@ struct KitchenEditorView: View {
         let start = existing.map { $0.offset + $0.width }.max() ?? 0
         guard start + width <= design.room.wall1Length + 1e-6 else { message = "لا توجد مساحة كافية على الجدار الأول"; return }
         let h: Double = t == .fridge ? 1800 : t == .tall ? 2100 : upper ? design.wallHeight : design.baseHeight
-        design.units.append(KitchenUnit(type: t, wall: 0, offset: start, width: width, height: h,
-                                        depth: upper ? design.wallDepth : design.baseDepth, isUpper: upper, name: typeName(t)))
+        let unit = KitchenUnit(type: t, wall: 0, offset: start, width: width, height: h,
+                               depth: upper ? design.wallDepth : design.baseDepth, isUpper: upper, name: typeName(t))
+        guard !KitchenGenerator.isBlocked(unit, in: design) else { message = "الموضع التالي يقع على باب أو نافذة"; return }
+        design.units.append(unit)
         message = nil
     }
 

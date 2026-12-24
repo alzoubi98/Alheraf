@@ -4,11 +4,25 @@ public enum CabinetKind: String, Codable, CaseIterable, Sendable {
     case wardrobe, kitchenBase, kitchenWall, storage, drawers, custom
 }
 
+public enum HandleStyle: String, Codable, CaseIterable, Sendable {
+    case bar, knob, none
+    public var arabicName: String {
+        switch self {
+        case .bar: return "مقبض طولي"
+        case .knob: return "مقبض كروي"
+        case .none: return "بدون مقبض"
+        }
+    }
+}
+
 public struct Shelf: Codable, Equatable, Sendable, Identifiable {
     public var id: UUID
     /// ارتفاع السطح السفلي للرف من أرضية التجويف الداخلي (مم).
     public var y: Double
-    public init(id: UUID = UUID(), y: Double) { self.id = id; self.y = y }
+    /// قاطع أفقي ثابت (يثبت ببراغي) بدلاً من رف متحرك. اختياري للتوافق مع التصاميم القديمة.
+    public var fixed: Bool?
+    public var isFixed: Bool { fixed == true }
+    public init(id: UUID = UUID(), y: Double, fixed: Bool? = nil) { self.id = id; self.y = y; self.fixed = fixed }
 }
 
 public struct CabinetSection: Codable, Equatable, Sendable, Identifiable {
@@ -42,6 +56,14 @@ public struct Cabinet: Codable, Equatable, Sendable {
     /// لون الهيكل ولون الواجهات (اختياريان، وإلا يُستخدم لون الخامة).
     public var bodyColorHex: String?
     public var frontColorHex: String?
+    public var handle: HandleStyle?
+    /// المسافة بين ثقبي المقبض الطولي (مم).
+    public var handleSpacing: Double?
+    public var handleStyle: HandleStyle { handle ?? .bar }
+    public var handlePitch: Double { handleSpacing ?? 128 }
+    public var handleCount: Int {
+        handleStyle == .none ? 0 : sections.indices.reduce(0) { $0 + doorLayouts(section: $1).count + sections[$1].drawers }
+    }
 
     public init(name: String = "خزانة", kind: CabinetKind = .wardrobe, height: Double = 2000, width: Double = 1000,
                 depth: Double = 550, thickness: Double = 18, backThickness: Double = 6, hasBack: Bool = true,
@@ -56,6 +78,8 @@ public struct Cabinet: Codable, Equatable, Sendable {
     public var innerWidth: Double { width - 2 * thickness }
     public var innerHeight: Double { height - 2 * thickness }
     public var shelfDepth: Double { depth - (hasBack ? backThickness : 0) }
+    /// ارتفاع الجانبين: يركب السقف فوقهما.
+    public var sideHeight: Double { height - thickness }
 
     public enum CabinetError: Error, Equatable { case tooSmall, invalidCount }
 
@@ -83,8 +107,9 @@ public struct Cabinet: Codable, Equatable, Sendable {
     public mutating func redistributeShelves(inSection index: Int, count: Int) {
         guard sections.indices.contains(index) else { return }
         let zone = drawerZoneHeight(section: index)
+        let old = sections[index].shelves
         sections[index].shelves = Cabinet.evenShelves(count: count, innerHeight: innerHeight - zone, thickness: thickness)
-            .map { Shelf(id: $0.id, y: $0.y + zone) }
+            .enumerated().map { k, sh in Shelf(id: sh.id, y: sh.y + zone, fixed: k < old.count ? old[k].fixed : nil) }
     }
 
     /// يحرك رفاً مباشرة (من العرض ثلاثي الأبعاد) مع منع التداخل والخروج.
@@ -160,13 +185,22 @@ public struct Cabinet: Codable, Equatable, Sendable {
     /// قطع الخزانة. الظهر يُثبَّت خلف الهيكل، لذلك عمق الهيكل = العمق الكلي − سماكة الظهر.
     public func parts() -> [PartSpec] {
         var out: [PartSpec] = []
-        out.append(PartSpec(name: "جانب", length: height, width: shelfDepth, quantity: 2, thickness: thickness, isBack: false))
-        out.append(PartSpec(name: "سقف/قاعدة", length: innerWidth, width: shelfDepth, quantity: 2, thickness: thickness, isBack: false))
+        // السقف يركب فوق الجانبين بكامل العرض، والقاعدة بينهما
+        out.append(PartSpec(name: "جانب", length: sideHeight, width: shelfDepth, quantity: 2, thickness: thickness, isBack: false))
+        out.append(PartSpec(name: "سقف", length: width, width: shelfDepth, quantity: 1, thickness: thickness, isBack: false))
+        out.append(PartSpec(name: "قاعدة", length: innerWidth, width: shelfDepth, quantity: 1, thickness: thickness, isBack: false))
         if sections.count > 1 {
             out.append(PartSpec(name: "قاطع رأسي", length: innerHeight, width: shelfDepth, quantity: sections.count - 1, thickness: thickness, isBack: false))
         }
-        for (i, s) in sections.enumerated() where !s.shelves.isEmpty {
-            out.append(PartSpec(name: "رف قسم \(i + 1)", length: s.width - 1, width: shelfDepth - 2, quantity: s.shelves.count, thickness: thickness, isBack: false))
+        for (i, s) in sections.enumerated() {
+            let fixed = s.shelves.filter(\.isFixed).count
+            let loose = s.shelves.count - fixed
+            if loose > 0 {
+                out.append(PartSpec(name: "رف قسم \(i + 1)", length: s.width - 1, width: shelfDepth - 2, quantity: loose, thickness: thickness, isBack: false))
+            }
+            if fixed > 0 {
+                out.append(PartSpec(name: "قاطع أفقي قسم \(i + 1)", length: s.width, width: shelfDepth, quantity: fixed, thickness: thickness, isBack: false))
+            }
         }
         if hasBack {
             out.append(PartSpec(name: "ظهر", length: height - 2, width: width - 2, quantity: 1, thickness: backThickness, isBack: true))
