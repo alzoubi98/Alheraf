@@ -128,7 +128,7 @@ struct CuttingView: View {
             CutPart(name: $0.name, length: max($0.length, $0.width), width: min($0.length, $0.width), quantity: $0.quantity)
         }
         parts = imported
-        note = "استُوردت قطع التصميم (الظهر يُقطع من لوح رقيق منفصل)."
+        note = "استُوردت قطع التصميم (الظهر وقيعان الأدراج تُقطع من لوح رقيق منفصل)."
     }
 }
 

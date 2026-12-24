@@ -412,3 +412,30 @@ final class ManufacturingTests: XCTestCase {
         XCTAssertEqual(a, b, accuracy: 1)
     }
 }
+
+final class EditingTests: XCTestCase {
+    func testUndoRedoAndCoalescing() {
+        var h = History<Int>()
+        let t = Date()
+        h.record(1, at: t)
+        h.record(2, at: t.addingTimeInterval(0.1))   // تُدمج
+        h.record(3, at: t.addingTimeInterval(5))
+        XCTAssertEqual(h.past, [1, 3])
+        XCTAssertEqual(h.undo(current: 4), 3)
+        XCTAssertEqual(h.redo(current: 3), 4)
+        XCTAssertTrue(h.canUndo)
+        XCTAssertFalse(h.canRedo)
+    }
+
+    func testAddShelfKeepsExistingAndRemoveDivider() throws {
+        var c = Cabinet(width: 1000)
+        try c.setSections(count: 2, shelvesPerSection: 1)
+        let old = c.sections[0].shelves[0]
+        XCTAssertNotNil(c.addShelf(section: 0))
+        XCTAssertTrue(c.sections[0].shelves.contains(old))
+        XCTAssertTrue(c.validate().isEmpty, "\(c.validate())")
+        c.removeDivider(afterSection: 0)
+        XCTAssertEqual(c.sections.count, 1)
+        XCTAssertTrue(c.validate().isEmpty, "\(c.validate())")
+    }
+}

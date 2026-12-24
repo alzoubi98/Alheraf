@@ -3,7 +3,14 @@ import SceneKit
 
 enum DragPlane { case frontal, horizontal }
 
-/// عرض ثلاثي الأبعاد حقيقي: تدوير بإصبع على الفراغ، تكبير بالقرص، وسحب عناصر مباشرة.
+/// زاوية كاميرا جاهزة. serial يتغير مع كل ضغطة حتى يُعاد تطبيقها.
+struct CameraPreset: Equatable {
+    var yaw: Float
+    var pitch: Float
+    var serial: Int
+}
+
+/// عرض ثلاثي الأبعاد حقيقي: تدوير بإصبع على الفراغ، تحريك بإصبعين، تكبير بالقرص، وسحب عناصر مباشرة.
 /// الدوران مُنفَّذ يدوياً (بدل allowsCameraControl) حتى لا يتعارض مع سحب العناصر.
 struct EditableSceneView: UIViewRepresentable {
     let scene: SCNScene
@@ -11,6 +18,8 @@ struct EditableSceneView: UIViewRepresentable {
     var plane: DragPlane
     var target: SCNVector3
     var distance: Float
+    var preset: CameraPreset? = nil
+    var onDragStart: (String) -> Void = { _ in }
     /// (اسم العقدة، الإزاحة التراكمية بالمليمتر على المحاور x,y,z منذ بدء السحب)
     var onDrag: (String, SIMD3<Double>) -> Void
     var onDragEnd: () -> Void = {}
@@ -26,8 +35,12 @@ struct EditableSceneView: UIViewRepresentable {
         pan.maximumNumberOfTouches = 1
         pan.delegate = context.coordinator
         let pinch = UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pinch(_:)))
+        pinch.delegate = context.coordinator
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:)))
-        v.addGestureRecognizer(pan); v.addGestureRecognizer(pinch); v.addGestureRecognizer(tap)
+        let move = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.move(_:)))
+        move.minimumNumberOfTouches = 2
+        move.delegate = context.coordinator
+        v.addGestureRecognizer(pan); v.addGestureRecognizer(pinch); v.addGestureRecognizer(tap); v.addGestureRecognizer(move)
         context.coordinator.view = v
         context.coordinator.resetCamera(target: target, distance: distance)
         return v
@@ -36,6 +49,7 @@ struct EditableSceneView: UIViewRepresentable {
     func updateUIView(_ v: SCNView, context: Context) {
         if v.scene !== scene { v.scene = scene }
         context.coordinator.parent = self
+        context.coordinator.sync()
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -51,25 +65,40 @@ struct EditableSceneView: UIViewRepresentable {
         var startWorldZ: Float = 0
         var orbiting = false
         var pinchStart: Float = 4
+        var offset = SIMD3<Float>(0, 0, 0)
+        private var lastDistance: Float = 0
+        private var lastSerial = 0
 
         init(_ p: EditableSceneView) { parent = p }
 
         func resetCamera(target: SCNVector3, distance: Float) {
-            self.target = target; dist = distance; applyCamera()
+            self.target = target; dist = distance; lastDistance = distance; applyCamera()
+        }
+
+        /// يطبق تغيّر أبعاد التصميم أو زر زاوية الكاميرا.
+        func sync() {
+            target = parent.target
+            if abs(parent.distance - lastDistance) > lastDistance * 0.15 { dist = parent.distance; lastDistance = parent.distance }
+            if let p = parent.preset, p.serial != lastSerial {
+                lastSerial = p.serial
+                yaw = p.yaw; pitch = p.pitch; dist = parent.distance; offset = SIMD3<Float>(0, 0, 0)
+            }
+            applyCamera()
         }
 
         func applyCamera() {
             guard let cam = view?.scene?.rootNode.childNode(withName: "camera", recursively: false) else { return }
-            let x = target.x + dist * sin(yaw) * cos(pitch)
-            let y = target.y + dist * sin(pitch)
-            let z = target.z + dist * cos(yaw) * cos(pitch)
+            let c = SCNVector3(target.x + offset.x, target.y + offset.y, target.z + offset.z)
+            let x = c.x + dist * sin(yaw) * cos(pitch)
+            let y = c.y + dist * sin(pitch)
+            let z = c.z + dist * cos(yaw) * cos(pitch)
             cam.position = SCNVector3(x, y, z)
-            cam.look(at: target)
+            cam.look(at: c)
         }
 
         private func draggableName(at p: CGPoint) -> (String, SCNVector3)? {
             guard let v = view else { return nil }
-            let hits = v.hitTest(p, options: [.searchMode: SCNHitTestSearchMode.closest.rawValue])
+            let hits = v.hitTest(p, options: [.searchMode: SCNHitTestSearchMode.all.rawValue])
             for h in hits {
                 var n: SCNNode? = h.node
                 while let node = n {
@@ -103,6 +132,11 @@ struct EditableSceneView: UIViewRepresentable {
 
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { true }
 
+        /// التكبير والتحريك بإصبعين يعملان معاً.
+        func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool {
+            a.numberOfTouches >= 2 && b.numberOfTouches >= 2
+        }
+
         @objc func pan(_ g: UIPanGestureRecognizer) {
             guard let v = view else { return }
             let p = g.location(in: v)
@@ -113,12 +147,13 @@ struct EditableSceneView: UIViewRepresentable {
                     startWorldY = world.y; startWorldZ = world.z
                     startPoint = intersect(p, planeValue: parent.plane == .frontal ? world.z : world.y)
                     orbiting = false
+                    parent.onDragStart(name)
                 } else { dragNode = nil; orbiting = true }
             case .changed:
                 if orbiting {
                     let t = g.translation(in: v)
                     yaw -= Float(t.x) * 0.008
-                    pitch = min(1.3, max(-0.2, pitch + Float(t.y) * 0.006))
+                    pitch = min(1.5, max(-0.3, pitch + Float(t.y) * 0.006))
                     g.setTranslation(.zero, in: v)
                     applyCamera()
                 } else if let name = dragNode, let s = startPoint,
@@ -130,6 +165,18 @@ struct EditableSceneView: UIViewRepresentable {
                 dragNode = nil; startPoint = nil; orbiting = false
             default: break
             }
+        }
+
+        /// تحريك مساحة العمل بإصبعين.
+        @objc func move(_ g: UIPanGestureRecognizer) {
+            guard let v = view, g.state == .changed else { return }
+            let t = g.translation(in: v)
+            let k = dist * 0.0015
+            offset.x -= Float(t.x) * k * cos(yaw)
+            offset.z += Float(t.x) * k * sin(yaw)
+            offset.y += Float(t.y) * k
+            g.setTranslation(.zero, in: v)
+            applyCamera()
         }
 
         @objc func pinch(_ g: UIPinchGestureRecognizer) {
@@ -146,8 +193,4 @@ struct EditableSceneView: UIViewRepresentable {
             parent.onTapNode(draggableName(at: p)?.0)
         }
     }
-}
-
-extension SCNVector3 {
-    static func + (a: SCNVector3, b: SCNVector3) -> SCNVector3 { SCNVector3(a.x + b.x, a.y + b.y, a.z + b.z) }
 }

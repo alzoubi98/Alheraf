@@ -6,7 +6,7 @@ import Metal
 import HirfaCore
 
 enum ReportKind: String, CaseIterable, Identifiable {
-    case full, cutList, materials, costs, design, inventory
+    case full, cutList, materials, costs, design, manufacturing, inventory
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -15,6 +15,7 @@ enum ReportKind: String, CaseIterable, Identifiable {
         case .materials: return "تقرير المواد"
         case .costs: return "تقرير التكاليف"
         case .design: return "تقرير التصميم"
+        case .manufacturing: return "تقرير التصنيع والتجميع"
         case .inventory: return "تقرير المخزون"
         }
     }
@@ -122,11 +123,12 @@ enum PDFReport {
             w.gap(10)
             switch kind {
             case .full:
-                design(w, p); cut(w, p); materials(w, p); costs(w, p)
+                design(w, p); manufacturing(w, p); cut(w, p); materials(w, p); costs(w, p)
             case .cutList: cut(w, p)
             case .materials: materials(w, p)
             case .costs: costs(w, p)
             case .design: design(w, p)
+            case .manufacturing: manufacturing(w, p)
             case .inventory: inventory(w, stock)
             }
         }
@@ -151,6 +153,28 @@ enum PDFReport {
         let dr = p.drawing
         if !dr.isEmpty, let img = drawingImage(dr) { w.para("الرسم الهندسي", size: 13, bold: true); w.image(img) }
         w.gap()
+    }
+
+    private static func manufacturing(_ w: Writer, _ p: Project) {
+        w.para("التصنيع والتجميع", size: 15, bold: true)
+        let cabinets: [Cabinet]
+        if p.kind == .kitchen, let k = p.kitchen { cabinets = KitchenGenerator.cabinets(k) }
+        else if let c = p.cabinet { cabinets = [c] }
+        else { w.para("لا يوجد تصميم.", color: .gray); return }
+        for c in cabinets {
+            let plan = ManufacturingPlan.make(c)
+            w.para("\(c.name) — \(n(c.width)) × \(n(c.height)) × \(n(c.depth)) مم", size: 13, bold: true)
+            w.para("مفصلات: \(plan.hingeCount) — أزواج سكك: \(plan.slidePairs) — حوامل رفوف: \(plan.shelfPins) — تلبيس: \(n(plan.bandingLength / 1000)) م")
+            for panel in plan.panels {
+                w.para("\(panel.code) — \(panel.name) — \(n(panel.width)) × \(n(panel.height)) × \(n(panel.thickness)) — العدد \(panel.quantity)", size: 11, bold: true)
+                w.image(PanelRenderer.image(panel), maxH: 200)
+            }
+            w.para("خطوات التصنيع", size: 12, bold: true)
+            for (i, step) in plan.manufacturingSteps.enumerated() { w.para("\(i + 1). \(step)", size: 11) }
+            w.para("خطوات التجميع", size: 12, bold: true)
+            for (i, step) in plan.assemblySteps.enumerated() { w.para("\(i + 1). \(step)", size: 11) }
+            w.gap()
+        }
     }
 
     private static func cut(_ w: Writer, _ p: Project) {
@@ -247,10 +271,10 @@ enum PDFReport {
         let color = UIColor(Color(hex: "#C8A97E"))
         var target = SCNVector3Zero; var dist: Float = 4
         if let c = p.cabinet, p.kind != .kitchen {
-            SceneBuilder.replaceRoot(in: scene, with: SceneBuilder.cabinetNode(c, color: color, hiddenParts: [], showDoors: true))
+            SceneBuilder.replaceRoot(in: scene, with: SceneBuilder.cabinetNode(c, color: color, front: color.shaded(0.93), options: SceneOptions()))
             target = SCNVector3(0, Float(c.height) / 2000, 0); dist = Float(max(c.height, c.width)) / 1000 * 1.9
         } else if let k = p.kitchen {
-            SceneBuilder.replaceRoot(in: scene, with: SceneBuilder.kitchenNode(k, color: color, counter: .darkGray))
+            SceneBuilder.replaceRoot(in: scene, with: SceneBuilder.kitchenNode(k, color: color, front: color.shaded(0.93), counter: .darkGray, options: SceneOptions()))
             target = SCNVector3(Float(k.room.wall1Length) / 2000, 0.6, Float(max(k.room.wall2Length, k.room.width, 2000)) / 4000)
             dist = Float(max(k.room.wall1Length, k.room.wall2Length, 3000)) / 1000 * 1.5
         } else { return nil }

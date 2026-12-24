@@ -230,20 +230,23 @@ public enum KitchenGenerator {
         return out.map { (wall: $0.0, length: $0.1, depth: $0.2) }
     }
 
+    /// خزانة الوحدة الواحدة؛ nil للثلاجة لأنها جهاز.
+    public static func cabinet(for u: KitchenUnit, thickness: Double = 18) -> Cabinet? {
+        if u.type == .fridge { return nil }
+        var c = Cabinet(name: u.name, kind: u.isUpper ? .kitchenWall : .kitchenBase, height: u.height, width: u.width,
+                        depth: u.depth, thickness: thickness)
+        try? c.setSections(count: 1, shelvesPerSection: u.type == .drawers ? 0 : 1)
+        if u.type == .drawers {
+            c.sections[0].drawers = 3
+            c.sections[0].drawerHeight = c.innerHeight / 3
+        } else {
+            c.sections[0].doors = u.width > 600 ? 2 : 1
+        }
+        return c
+    }
+
     /// قائمة قطع تقريبية للمطبخ بالاعتماد على خزانة لكل وحدة.
     public static func cabinets(_ design: KitchenDesign, thickness: Double = 18) -> [Cabinet] {
-        design.units.compactMap { u in
-            if u.type == .fridge { return nil }   // الثلاجة جهاز وليست خزانة
-            var c = Cabinet(name: u.name, kind: u.isUpper ? .kitchenWall : .kitchenBase, height: u.height, width: u.width,
-                            depth: u.depth, thickness: thickness)
-            try? c.setSections(count: 1, shelvesPerSection: u.type == .drawers ? 0 : 1)
-            if u.type == .drawers {
-                c.sections[0].drawers = 3
-                c.sections[0].drawerHeight = c.innerHeight / 3
-            } else {
-                c.sections[0].doors = u.width > 600 ? 2 : 1
-            }
-            return c
-        }
+        design.units.compactMap { cabinet(for: $0, thickness: thickness) }
     }
 }

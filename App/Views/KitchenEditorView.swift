@@ -13,8 +13,11 @@ struct KitchenEditorView: View {
     @State private var shape: KitchenShape = .straight
     @State private var materialName = "MDF"
     @State private var selected: UUID?
-    @State private var dragStartOffset: Double?
-    @State private var dragKey: String?
+    @State private var dragBase: KitchenDesign?
+    @State private var history = History<KitchenDesign>()
+    @State private var restoring = false
+    @State private var options = SceneOptions()
+    @State private var preset: CameraPreset?
     @State private var message: String?
     @State private var showPlan = true
 
@@ -26,17 +29,9 @@ struct KitchenEditorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            EditableSceneView(scene: scene, draggablePrefixes: ["unit:"], plane: .horizontal,
-                              target: camTarget, distance: camDistance,
-                              onDrag: handleDrag, onDragEnd: { dragStartOffset = nil; dragKey = nil; save() },
-                              onTapNode: { name in
-                                  if let n = name, n.hasPrefix("unit:") { selected = UUID(uuidString: String(n.dropFirst(5))) } else { selected = nil }
-                              })
-                .frame(height: 300)
-                .overlay(alignment: .topLeading) {
-                    Text("اسحب أي وحدة لتحريكها • اضغط للتحديد").font(.caption2).padding(6)
-                        .background(.ultraThinMaterial, in: Capsule()).padding(6)
-                }
+            viewport
+            SceneToolbar(mode: $options.mode, showDims: $options.showDims, preset: $preset,
+                         canUndo: history.canUndo, canRedo: history.canRedo, undo: undo, redo: redo)
 
             Form {
                 if let message { Section { Text(message).foregroundStyle(.red).font(.footnote) } }
@@ -105,9 +100,61 @@ struct KitchenEditorView: View {
         .navigationTitle("تصميم المطابخ")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
-        .onChange(of: design) { _, _ in rebuild(); save() }
+        .onChange(of: design) { old, _ in changed(from: old) }
+        .onChange(of: options) { _, _ in rebuild() }
+        .onChange(of: selected) { _, id in options.selected = id.map { "unit:\($0.uuidString)" } }
         .onChange(of: materialName) { _, _ in rebuild() }
         .onChange(of: shape) { _, s in design.shape = s }
+    }
+
+    private var viewport: some View {
+        EditableSceneView(scene: scene, draggablePrefixes: ["unit:"], plane: .horizontal,
+                          target: camTarget, distance: camDistance, preset: preset,
+                          onDragStart: { name in
+                              dragBase = design
+                              selected = UUID(uuidString: String(name.dropFirst(5)))
+                          },
+                          onDrag: handleDrag,
+                          onDragEnd: endDrag,
+                          onTapNode: { name in
+                              if let n = name, n.hasPrefix("unit:") { selected = UUID(uuidString: String(n.dropFirst(5))) } else { selected = nil }
+                          })
+            .frame(height: 300)
+            .overlay(alignment: .bottom) {
+                Text("اسحب أي وحدة لتحريكها • اضغط للتحديد").font(.caption2).padding(5)
+                    .background(.ultraThinMaterial, in: Capsule()).padding(4)
+            }
+    }
+
+    private func changed(from old: KitchenDesign) {
+        guard loaded else { return }
+        rebuild()
+        if project.kitchen == design { restoring = false; return }
+        if !restoring && dragBase == nil && project.kitchen != nil { history.record(old) }
+        restoring = false
+        save()
+    }
+    private func undo() {
+        guard let v = history.undo(current: design) else { return }
+        restoring = true; design = v; shape = v.shape; selected = nil
+    }
+    private func redo() {
+        guard let v = history.redo(current: design) else { return }
+        restoring = true; design = v; shape = v.shape; selected = nil
+    }
+    private func endDrag() {
+        if let base = dragBase, base != design { history.record(base, coalescing: 0) }
+        dragBase = nil
+    }
+    private func duplicate(_ u: KitchenUnit) {
+        let same = design.units.filter { $0.wall == u.wall && $0.isUpper == u.isUpper }
+        let start = same.map { $0.offset + $0.width }.max() ?? 0
+        let limit = u.wall == 0 ? design.room.wall1Length : max(design.room.wall2Length, design.room.wall1Length)
+        guard start + u.width <= limit + 1e-6 else { message = "لا توجد مساحة لنسخة من الوحدة"; return }
+        let copy = KitchenUnit(type: u.type, wall: u.wall, offset: start, width: u.width, height: u.height,
+                               depth: u.depth, isUpper: u.isUpper, name: u.name)
+        design.units.append(copy)
+        selected = copy.id; message = nil
     }
 
     @ViewBuilder private func unitSection(_ u: KitchenUnit) -> some View {
@@ -118,6 +165,11 @@ struct KitchenEditorView: View {
             NumberField(title: "الموضع على الجدار", value: Binding(get: { u.offset }, set: { v in
                 if !KitchenGenerator.move(unit: u.id, toOffset: v, in: &design) { message = "الموضع غير صالح (تداخل أو خارج الجدار)" } else { message = nil }
             }), unit: "mm")
+            Button("نسخ الوحدة") { duplicate(u) }
+            NavigationLink("تعليمات تصنيع هذه الوحدة") {
+                if let c = KitchenGenerator.cabinet(for: u) { ManufacturingList(cabinet: c, grain: "بدون", materialName: materialName) }
+                else { Text("الثلاجة جهاز وليست خزانة") }
+            }
             Button("حذف الوحدة", role: .destructive) { KitchenGenerator.remove(unit: u.id, from: &design); selected = nil }
         }
     }
@@ -157,12 +209,11 @@ struct KitchenEditorView: View {
 
     private func handleDrag(_ name: String, _ delta: SIMD3<Double>) {
         guard name.hasPrefix("unit:"), let id = UUID(uuidString: String(name.dropFirst(5))),
-              let u = design.units.first(where: { $0.id == id }) else { return }
-        if dragKey != name { dragKey = name; dragStartOffset = u.offset; selected = id }
-        guard let s = dragStartOffset else { return }
-        let f = SceneBuilder.wallFrame(u.wall, design: design)
+              let base = dragBase, let u = base.units.first(where: { $0.id == id }) else { return }
+        let f = SceneBuilder.wallFrame(u.wall, design: base)
         let move = f.dir.0 != 0 ? delta.x * f.dir.0 : delta.z * f.dir.1
-        _ = KitchenGenerator.move(unit: id, toOffset: (s + move / 10).rounded() * 10, in: &design)
+        // الإزاحة بالمليمتر، مع التقاط كل 10 مم
+        _ = KitchenGenerator.move(unit: id, toOffset: ((u.offset + move) / 10).rounded() * 10, in: &design)
     }
 
     private func load() {
@@ -171,12 +222,11 @@ struct KitchenEditorView: View {
         if let m = materials.first { materialName = m.name }
         loaded = true
         rebuild()
-        SceneBuilder.frameCamera(scene, center: camTarget, distance: camDistance)
     }
     private func save() { if loaded { project.kitchen = design } }
     private func rebuild() {
         guard loaded else { return }
-        SceneBuilder.replaceRoot(in: scene, with: SceneBuilder.kitchenNode(design, color: color, counter: .darkGray))
+        SceneBuilder.replaceRoot(in: scene, with: SceneBuilder.kitchenNode(design, color: color, front: color.shaded(0.93), counter: .darkGray, options: options))
     }
 }
 

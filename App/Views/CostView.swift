@@ -61,13 +61,18 @@ struct CostView: View {
         items.removeAll { $0.name.hasPrefix("[تلقائي]") }
         let layouts = project.cutLayouts
         if let first = layouts.first {
-            items.append(CostItem(name: "[تلقائي] ألواح \(first.sheet.thickness) مم", category: .sheets,
+            items.append(CostItem(name: "[تلقائي] ألواح \(NumberParser.format(first.sheet.thickness)) مم", category: .sheets,
                                   quantity: Double(layouts.count), unitPrice: first.sheet.price))
         }
         if let c = project.cabinet, c.hingeCount > 0 {
             items.append(CostItem(name: "[تلقائي] مفصلات", category: .hinges, quantity: Double(c.hingeCount), unitPrice: 0))
         }
+        if let c = project.cabinet, c.drawerCount > 0 {
+            items.append(CostItem(name: "[تلقائي] سكك أدراج (زوج)", category: .slides, quantity: Double(c.drawerCount), unitPrice: 0))
+        }
         if let k = project.kitchen {
+            let slides = KitchenGenerator.cabinets(k).reduce(0) { $0 + $1.drawerCount }
+            if slides > 0 { items.append(CostItem(name: "[تلقائي] سكك المطبخ (زوج)", category: .slides, quantity: Double(slides), unitPrice: 0)) }
             let hinges = KitchenGenerator.cabinets(k).reduce(0) { $0 + $1.hingeCount }
             if hinges > 0 { items.append(CostItem(name: "[تلقائي] مفصلات المطبخ", category: .hinges, quantity: Double(hinges), unitPrice: 0)) }
         }

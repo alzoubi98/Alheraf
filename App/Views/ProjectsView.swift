@@ -158,6 +158,7 @@ struct ProjectToolView: View {
         case .cutting: CuttingView(project: project)
         case .cabinet: CabinetEditorView(project: project)
         case .kitchen: KitchenEditorView(project: project)
+        case .manufacturing: ManufacturingView(project: project)
         case .drawing: DrawingView(project: project)
         case .cost: CostView(project: project)
         case .reports: ReportsView(project: project)
@@ -188,7 +189,7 @@ struct ProjectDetailView: View {
                 Text("أُنشئ: \(project.createdAt.formatted(date: .abbreviated, time: .omitted))").font(.caption).foregroundStyle(.secondary)
             }
             Section("الأدوات") {
-                ForEach([Tool.cabinet, .kitchen, .cutting, .drawing, .cost, .reports]) { t in
+                ForEach([Tool.cabinet, .kitchen, .manufacturing, .cutting, .drawing, .cost, .reports]) { t in
                     NavigationLink { ProjectToolView(tool: t, project: project) } label: { Label(t.title, systemImage: t.icon) }
                 }
             }

@@ -4,148 +4,259 @@ import SceneKit
 import HirfaCore
 
 struct CabinetEditorView: View {
+    @Environment(\.modelContext) private var ctx
     @Bindable var project: Project
     @Query(sort: \MaterialRecord.name) private var materials: [MaterialRecord]
 
     @State private var cabinet = Cabinet()
     @State private var scene = SceneBuilder.baseScene()
     @State private var loaded = false
-    @State private var materialName = "MDF"
-    @State private var hidden: Set<String> = []
-    @State private var showDoors = true
-    @State private var selectedShelf: (section: Int, id: UUID)?
-    @State private var dragStartY: Double?
-    @State private var dragStartKey: String?
-    @State private var dividerApplied: Double = 0
-    @State private var message: String?
-    @State private var sectionCount = 1
+    @State private var options = SceneOptions()
+    @State private var preset: CameraPreset?
+    @State private var history = History<Cabinet>()
+    @State private var restoring = false
+    @State private var dragBase: Cabinet?
     @State private var shelfCount = 3
 
-    private var color: UIColor {
-        UIColor(Color(hex: materials.first(where: { $0.name == materialName })?.colorHex ?? "#C8A97E"))
+    // MARK: الألوان
+    private var materialHex: String {
+        materials.first(where: { $0.name == cabinet.materialName })?.colorHex ?? "#C8A97E"
     }
+    private var bodyColor: UIColor { UIColor(Color(hex: cabinet.bodyColorHex ?? materialHex)) }
+    private var frontColor: UIColor { UIColor(Color(hex: cabinet.frontColorHex ?? materialHex)).shaded(0.93) }
 
     var body: some View {
         VStack(spacing: 0) {
-            EditableSceneView(
-                scene: scene,
-                draggablePrefixes: ["shelf:", "divider:"],
-                plane: .frontal,
-                target: SCNVector3(0, Float(cabinet.height) / 2000, 0),
-                distance: Float(max(cabinet.height, cabinet.width)) / 1000 * 1.9,
-                onDrag: handleDrag,
-                onDragEnd: { dragStartY = nil; dragStartKey = nil; dividerApplied = 0; save() },
-                onTapNode: handleTap)
-                .frame(height: 320)
-                .overlay(alignment: .topLeading) {
-                    Text("اسحب الرف أو القاطع لتعديله • اسحب الفراغ للتدوير • اقرص للتكبير")
-                        .font(.caption2).padding(6).background(.ultraThinMaterial, in: Capsule()).padding(6)
-                }
-
+            viewport
+            SceneToolbar(mode: $options.mode, showDims: $options.showDims, preset: $preset,
+                         canUndo: history.canUndo, canRedo: history.canRedo, undo: undo, redo: redo)
             Form {
-                if let message { Section { Text(message).foregroundStyle(.red).font(.footnote) } }
-
-                if let sel = selectedShelf, let shelf = cabinet.sections[safe: sel.section]?.shelves.first(where: { $0.id == sel.id }) {
-                    Section("الرف المحدد (قسم \(sel.section + 1))") {
-                        NumberField(title: "ارتفاعه عن الأرضية", value: Binding(
-                            get: { shelf.y + cabinet.thickness },
-                            set: { v in applyShelfHeight(sel, v - cabinet.thickness) }), unit: "mm")
-                        Button("حذف الرف", role: .destructive) { deleteShelf(sel) }
-                    }
-                }
-
-                Section("الأبعاد (مم)") {
-                    NumberField(title: "الارتفاع", value: dimBinding(\.height, min: 300), unit: "mm")
-                    NumberField(title: "العرض", value: dimBinding(\.width, min: 300), unit: "mm")
-                    NumberField(title: "العمق", value: dimBinding(\.depth, min: 150), unit: "mm")
-                    NumberField(title: "سماكة الألواح", value: Binding(get: { cabinet.thickness }, set: { if $0 >= 3 && $0 <= 60 { cabinet.thickness = $0; rebalance() } }), unit: "mm")
-                    Toggle("ظهر", isOn: $cabinet.hasBack)
-                }
-
-                Section("الأقسام والرفوف") {
-                    Picker("النوع", selection: $cabinet.kind) {
-                        Text("ملابس").tag(CabinetKind.wardrobe); Text("مطبخ سفلي").tag(CabinetKind.kitchenBase)
-                        Text("مطبخ علوي").tag(CabinetKind.kitchenWall); Text("تخزين").tag(CabinetKind.storage)
-                        Text("أدراج").tag(CabinetKind.drawers); Text("مخصص").tag(CabinetKind.custom)
-                    }
-                    Stepper("عدد الأقسام: \(sectionCount)", value: $sectionCount, in: 1...8)
-                    Stepper("رفوف لكل قسم: \(shelfCount)", value: $shelfCount, in: 0...15)
-                    Button("إعادة التوزيع التلقائي") { redistribute() }
-                    ForEach(cabinet.sections.indices, id: \.self) { i in
-                        VStack(alignment: .leading) {
-                            Text("القسم \(i + 1) — العرض \(NumberParser.format(cabinet.sections[i].width, maxFractionDigits: 1)) مم").font(.subheadline.bold())
-                            Stepper("الرفوف: \(cabinet.sections[i].shelves.count)", onIncrement: { addShelf(i) }, onDecrement: { removeLastShelf(i) })
-                            IntField(title: "الأبواب", value: Binding(get: { cabinet.sections[i].doors }, set: { cabinet.sections[i].doors = $0 }), range: 0...3)
-                            IntField(title: "الأدراج", value: Binding(get: { cabinet.sections[i].drawers }, set: { cabinet.sections[i].drawers = $0 }), range: 0...8)
-                            NumberField(title: "عرض القسم", value: Binding(get: { cabinet.sections[i].width }, set: { _ = cabinet.setSectionWidth(i, to: $0) }), unit: "mm")
-                        }
-                    }
-                }
-
-                Section("الخامة والعرض") {
-                    Picker("الخامة", selection: $materialName) { ForEach(materials) { Text($0.name).tag($0.name) } }
-                    Toggle("إظهار الأبواب والأدراج", isOn: $showDoors)
-                    ForEach([("shelves", "الرفوف"), ("dividers", "القواطع"), ("back", "الظهر"), ("side", "الجوانب")], id: \.0) { key, title in
-                        Toggle(title, isOn: Binding(get: { !hidden.contains(key) }, set: { if $0 { hidden.remove(key) } else { hidden.insert(key) } }))
-                    }
-                }
-
-                Section("قائمة القطع") {
-                    ForEach(Array(cabinet.parts().enumerated()), id: \.offset) { _, p in
-                        HStack {
-                            Text("\(p.quantity)×").bold(); Text(p.name); Spacer()
-                            Text("\(NumberParser.format(p.length, maxFractionDigits: 1)) × \(NumberParser.format(p.width, maxFractionDigits: 1))").font(.footnote).monospacedDigit()
-                        }
-                    }
-                    Text("المفصلات: \(cabinet.hingeCount) • الأدراج: \(cabinet.drawerCount)").font(.footnote).foregroundStyle(.secondary)
-                }
+                issuesSection
+                selectionSection
+                dimensionsSection
+                layoutSection
+                appearanceSection
+                partsSection
             }
             .scrollDismissesKeyboard(.interactively)
         }
         .navigationTitle("تصميم الخزائن")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
-        .onChange(of: cabinet) { _, _ in rebuild(); validate() }
-        .onChange(of: materialName) { _, _ in rebuild() }
-        .onChange(of: hidden) { _, _ in rebuild() }
-        .onChange(of: showDoors) { _, _ in rebuild() }
-        .onChange(of: sectionCount) { _, n in if loaded && n != cabinet.sections.count { applySections(n) } }
-        .onChange(of: shelfCount) { _, n in
-            guard loaded else { return }
-            for i in cabinet.sections.indices { cabinet.redistributeShelves(inSection: i, count: n) }
+        .onDisappear { try? ctx.save() }
+        .onChange(of: cabinet) { old, _ in changed(from: old) }
+        .onChange(of: options) { _, _ in rebuild() }
+        .onChange(of: materialHex) { _, _ in rebuild() }
+    }
+
+    private var viewport: some View {
+        EditableSceneView(
+            scene: scene,
+            draggablePrefixes: ["shelf:", "divider:", "drawer:", "door:"],
+            plane: .frontal,
+            target: SCNVector3(0, Float(cabinet.height) / 2000, 0),
+            distance: Float(max(cabinet.height, cabinet.width)) / 1000 * 2,
+            preset: preset,
+            onDragStart: { name in dragBase = cabinet; options.selected = name },
+            onDrag: handleDrag,
+            onDragEnd: endDrag,
+            onTapNode: { options.selected = $0 })
+            .frame(height: 320)
+            .overlay(alignment: .bottom) {
+                Text("اسحب العنصر لتعديله • الفراغ للتدوير • إصبعان للتحريك • اقرص للتكبير")
+                    .font(.caption2).padding(5).background(.ultraThinMaterial, in: Capsule()).padding(4)
+            }
+    }
+
+    // MARK: الأقسام
+    @ViewBuilder private var issuesSection: some View {
+        let issues = cabinet.validate()
+        if !issues.isEmpty {
+            Section("تحذيرات") {
+                ForEach(issues, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.footnote) }
+                Button("إصلاح تعارض الرفوف تلقائياً") {
+                    var c = cabinet
+                    for i in c.sections.indices { c.resolveConflicts(section: i) }
+                    cabinet = c
+                }
+            }
         }
     }
 
-    // MARK: التحميل والحفظ
-    private func load() {
-        guard !loaded else { return }
-        cabinet = project.cabinet ?? Cabinet(name: project.name)
-        sectionCount = cabinet.sections.count
-        shelfCount = cabinet.sections.first?.shelves.count ?? 0
-        if let m = materials.first { materialName = materials.contains { $0.name == cabinet.materialName } ? cabinet.materialName : m.name }
-        loaded = true
-        rebuild()
-        SceneBuilder.frameCamera(scene, center: SCNVector3(0, Float(cabinet.height) / 2000, 0), distance: Float(max(cabinet.height, cabinet.width)) / 1000 * 1.9)
+    @ViewBuilder private var selectionSection: some View {
+        let parts = (options.selected ?? "").split(separator: ":").map(String.init)
+        if parts.count >= 2, let si = Int(parts[1]), cabinet.sections.indices.contains(si) {
+            switch parts[0] {
+            case "shelf":
+                if parts.count == 3, let id = UUID(uuidString: parts[2]),
+                   let shelf = cabinet.sections[si].shelves.first(where: { $0.id == id }) {
+                    shelfPanel(si, shelf)
+                }
+            case "divider": dividerPanel(si)
+            case "drawer": drawerPanel(si)
+            case "door": doorPanel(si)
+            default: EmptyView()
+            }
+        }
     }
 
-    private func save() {
-        cabinet.materialName = materialName
-        project.cabinet = cabinet
+    private func shelfPanel(_ si: Int, _ shelf: Shelf) -> some View {
+        Section("رف — قسم \(si + 1)") {
+            NumberField(title: "ارتفاعه عن أسفل الخزانة", value: Binding(
+                get: { shelf.y + cabinet.thickness },
+                set: { v in cabinet.moveShelf(section: si, shelf: shelf.id, toY: v - cabinet.thickness) }), unit: "mm")
+            info("العرض × العمق × السماكة", "\(fmt(cabinet.sections[si].width - 1)) × \(fmt(cabinet.shelfDepth - 2)) × \(fmt(cabinet.thickness))")
+            Button("نسخ الرف") {
+                if let id = cabinet.addShelf(section: si) { options.selected = "shelf:\(si):\(id.uuidString)" }
+            }
+            Button("حذف الرف", role: .destructive) {
+                cabinet.removeShelf(section: si, id: shelf.id); options.selected = nil
+            }
+        }
     }
 
-    private func rebuild() {
-        guard loaded else { return }
-        SceneBuilder.replaceRoot(in: scene, with: SceneBuilder.cabinetNode(cabinet, color: color, hiddenParts: hidden, showDoors: showDoors))
+    private func dividerPanel(_ si: Int) -> some View {
+        Section("قاطع رأسي \(si + 1)") {
+            NumberField(title: "عرض القسم الذي قبله", value: Binding(
+                get: { cabinet.sections[safe: si]?.width ?? 0 },
+                set: { v in
+                    guard let w = cabinet.sections[safe: si]?.width else { return }
+                    cabinet.moveDivider(afterSection: si, delta: v - w)
+                }), unit: "mm")
+            info("الارتفاع × العمق × السماكة", "\(fmt(cabinet.innerHeight)) × \(fmt(cabinet.shelfDepth)) × \(fmt(cabinet.thickness))")
+            Button("حذف القاطع ودمج القسمين", role: .destructive) {
+                cabinet.removeDivider(afterSection: si); options.selected = nil
+            }
+        }
     }
 
-    private func validate() {
-        let issues = cabinet.validate()
-        message = issues.first
-        if issues.isEmpty { save() }
+    private func drawerPanel(_ si: Int) -> some View {
+        Section("أدراج — قسم \(si + 1)") {
+            NumberField(title: "ارتفاع فتحة الدرج", value: Binding(
+                get: { cabinet.drawerSlotHeight(section: si) },
+                set: { v in
+                    guard v >= Cabinet.minDrawerHeight else { return }
+                    cabinet.setDrawerHeight(section: si, to: v)
+                }), unit: "mm")
+            IntField(title: "عدد الأدراج", value: drawerCount(si), range: 0...8)
+            if let box = cabinet.drawerBox(section: si) {
+                info("الصندوق (عرض × ارتفاع × عمق)", "\(fmt(box.boxWidth)) × \(fmt(box.boxHeight)) × \(fmt(box.slideLength))")
+                info("طول السكة", "\(fmt(box.slideLength)) مم")
+            }
+            Button("حذف الأدراج", role: .destructive) { cabinet.setDrawers(section: si, count: 0); options.selected = nil }
+        }
     }
 
-    // MARK: التعديل
-    private func dimBinding(_ kp: WritableKeyPath<Cabinet, Double>, min: Double) -> Binding<Double> {
+    private func doorPanel(_ si: Int) -> some View {
+        Section("أبواب — قسم \(si + 1)") {
+            IntField(title: "عدد الأبواب", value: doorCount(si), range: 0...2)
+            NumberField(title: "عرض القسم", value: sectionWidth(si), unit: "mm")
+            if let d = cabinet.doorLayouts(section: si).first {
+                info("الباب (عرض × ارتفاع × سماكة)", "\(fmt(d.width)) × \(fmt(d.height)) × \(fmt(cabinet.thickness))")
+                info("المفصلات لكل باب", "\(cabinet.hinges(forDoorHeight: d.height, width: d.width))")
+            }
+            Button("حذف الأبواب", role: .destructive) { cabinet.sections[si].doors = 0; options.selected = nil }
+        }
+    }
+
+    private var dimensionsSection: some View {
+        Section("الأبعاد (مم)") {
+            NumberField(title: "الارتفاع", value: dimension(\.height, min: 300), unit: "mm")
+            NumberField(title: "العرض", value: dimension(\.width, min: 300), unit: "mm")
+            NumberField(title: "العمق", value: dimension(\.depth, min: 150), unit: "mm")
+            NumberField(title: "سماكة الألواح", value: Binding(
+                get: { cabinet.thickness },
+                set: { if $0 >= 9 && $0 <= 60 { cabinet.setThickness($0) } }), unit: "mm")
+            Toggle("ظهر", isOn: $cabinet.hasBack)
+        }
+    }
+
+    private var layoutSection: some View {
+        Section("الأقسام والرفوف") {
+            Picker("النوع", selection: $cabinet.kind) {
+                Text("ملابس").tag(CabinetKind.wardrobe); Text("مطبخ سفلي").tag(CabinetKind.kitchenBase)
+                Text("مطبخ علوي").tag(CabinetKind.kitchenWall); Text("تخزين").tag(CabinetKind.storage)
+                Text("أدراج").tag(CabinetKind.drawers); Text("مخصص").tag(CabinetKind.custom)
+            }
+            Stepper("عدد الأقسام: \(cabinet.sections.count)", value: Binding(
+                get: { cabinet.sections.count }, set: { applySections($0) }), in: 1...8)
+            Stepper("رفوف لكل قسم: \(shelfCount)", value: $shelfCount, in: 0...15)
+            Button("توزيع الرفوف بالتساوي") {
+                var c = cabinet
+                for i in c.sections.indices { c.redistributeShelves(inSection: i, count: shelfCount) }
+                cabinet = c
+            }
+            ForEach(Array(cabinet.sections.enumerated()), id: \.element.id) { i, s in
+                VStack(alignment: .leading) {
+                    Text("القسم \(i + 1) — العرض \(fmt(s.width)) مم").font(.subheadline.bold())
+                    Stepper("الرفوف: \(s.shelves.count)",
+                            onIncrement: { cabinet.addShelf(section: i) },
+                            onDecrement: {
+                                if let last = cabinet.sections[safe: i]?.shelves.last { cabinet.removeShelf(section: i, id: last.id) }
+                            })
+                    IntField(title: "الأبواب", value: doorCount(i), range: 0...2)
+                    IntField(title: "الأدراج", value: drawerCount(i), range: 0...8)
+                    NumberField(title: "عرض القسم", value: sectionWidth(i), unit: "mm")
+                }
+            }
+        }
+    }
+
+    private var appearanceSection: some View {
+        Section("الخامة والألوان") {
+            Picker("الخامة", selection: $cabinet.materialName) {
+                ForEach(materials) { Text($0.name).tag($0.name) }
+            }
+            ColorPicker("لون الهيكل", selection: colorBinding(\.bodyColorHex), supportsOpacity: false)
+            ColorPicker("لون الأبواب والأدراج", selection: colorBinding(\.frontColorHex), supportsOpacity: false)
+            Button("العودة إلى لون الخامة") { cabinet.bodyColorHex = nil; cabinet.frontColorHex = nil }
+            HStack {
+                Text("تفكيك القطع")
+                Slider(value: $options.explode, in: 0...1)
+            }
+            ForEach([("doors", "الأبواب"), ("drawers", "الأدراج"), ("shelves", "الرفوف"),
+                     ("dividers", "القواطع"), ("back", "الظهر"), ("side", "الجوانب")], id: \.0) { key, title in
+                Toggle(title, isOn: Binding(
+                    get: { !options.hidden.contains(key) },
+                    set: { if $0 { options.hidden.remove(key) } else { options.hidden.insert(key) } }))
+            }
+        }
+    }
+
+    private var partsSection: some View {
+        Section("قائمة القطع") {
+            NavigationLink { ManufacturingView(project: project) } label: {
+                Label("تعليمات التصنيع والتجميع", systemImage: "wrench.and.screwdriver")
+            }
+            ForEach(Array(cabinet.parts().enumerated()), id: \.offset) { _, p in
+                HStack {
+                    Text("\(p.quantity)×").bold(); Text(p.name); Spacer()
+                    Text("\(fmt(p.length)) × \(fmt(p.width)) × \(fmt(p.thickness))").font(.footnote).monospacedDigit()
+                }
+            }
+            Text("المفصلات: \(cabinet.hingeCount) • الأدراج: \(cabinet.drawerCount)").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: روابط مساعدة
+    private func fmt(_ v: Double) -> String { NumberParser.format(v, maxFractionDigits: 1) }
+    private func info(_ a: String, _ b: String) -> some View {
+        HStack { Text(a); Spacer(); Text(b).monospacedDigit().foregroundStyle(.secondary) }.font(.footnote)
+    }
+    private func drawerCount(_ i: Int) -> Binding<Int> {
+        Binding(get: { cabinet.sections[safe: i]?.drawers ?? 0 }, set: { cabinet.setDrawers(section: i, count: $0) })
+    }
+    private func doorCount(_ i: Int) -> Binding<Int> {
+        Binding(get: { cabinet.sections[safe: i]?.doors ?? 0 },
+                set: { if cabinet.sections.indices.contains(i) { cabinet.sections[i].doors = $0 } })
+    }
+    private func sectionWidth(_ i: Int) -> Binding<Double> {
+        Binding(get: { cabinet.sections[safe: i]?.width ?? 0 }, set: { _ = cabinet.setSectionWidth(i, to: $0) })
+    }
+    private func colorBinding(_ kp: WritableKeyPath<Cabinet, String?>) -> Binding<Color> {
+        Binding(get: { Color(hex: cabinet[keyPath: kp] ?? materialHex) }, set: { cabinet[keyPath: kp] = $0.hexString })
+    }
+    private func dimension(_ kp: WritableKeyPath<Cabinet, Double>, min: Double) -> Binding<Double> {
         Binding(get: { cabinet[keyPath: kp] }, set: { v in
             guard v >= min else { return }     // لا نطبق القيم الوسيطة أثناء الكتابة
             var c = cabinet
@@ -159,64 +270,90 @@ struct CabinetEditorView: View {
         })
     }
 
-    private func rebalance() {
-        var c = cabinet
-        try? c.setSections(count: c.sections.count, shelvesPerSection: c.sections.first?.shelves.count ?? 0)
-        cabinet = c
+    // MARK: التحميل والحفظ
+    private func load() {
+        guard !loaded else { return }
+        cabinet = project.cabinet ?? Cabinet(name: project.name)
+        shelfCount = cabinet.sections.first?.shelves.count ?? 0
+        loaded = true
+        rebuild()
+    }
+
+    /// كل تغيير: تسجيل للتراجع، إعادة رسم، حفظ تلقائي.
+    private func changed(from old: Cabinet) {
+        guard loaded else { return }
+        rebuild()
+        // تجاهل التغيير الناتج عن التحميل الأول أو عن المقارنة بالحالة المحفوظة
+        guard let saved = project.cabinet else { project.cabinet = cabinet; return }
+        if saved == cabinet { restoring = false; return }
+        if !restoring && dragBase == nil { history.record(old) }
+        restoring = false
+        project.cabinet = cabinet
+    }
+
+    private func rebuild() {
+        guard loaded else { return }
+        SceneBuilder.replaceRoot(in: scene, with: SceneBuilder.cabinetNode(cabinet, color: bodyColor, front: frontColor, options: options))
+    }
+
+    private func undo() {
+        guard let v = history.undo(current: cabinet) else { return }
+        restoring = true; cabinet = v; options.selected = nil
+    }
+    private func redo() {
+        guard let v = history.redo(current: cabinet) else { return }
+        restoring = true; cabinet = v; options.selected = nil
     }
 
     private func applySections(_ n: Int) {
-        let doors = cabinet.sections.map(\.doors), drawers = cabinet.sections.map(\.drawers)
+        let old = cabinet.sections
+        var c = cabinet
         do {
-            try cabinet.setSections(count: n, shelvesPerSection: shelfCount)
-            for i in cabinet.sections.indices {
-                cabinet.sections[i].doors = i < doors.count ? doors[i] : 0
-                cabinet.sections[i].drawers = i < drawers.count ? drawers[i] : 0
+            try c.setSections(count: n, shelvesPerSection: shelfCount)
+            for i in c.sections.indices where i < old.count {
+                c.sections[i].doors = old[i].doors
+                c.sections[i].drawerHeight = old[i].drawerHeight
+                c.setDrawers(section: i, count: old[i].drawers)
             }
-        } catch { message = "العرض لا يكفي لهذا العدد من الأقسام"; sectionCount = cabinet.sections.count }
-    }
-
-    private func redistribute() {
-        for i in cabinet.sections.indices { cabinet.redistributeShelves(inSection: i, count: shelfCount) }
-    }
-
-    private func addShelf(_ i: Int) {
-        let n = cabinet.sections[i].shelves.count + 1
-        cabinet.redistributeShelves(inSection: i, count: n)
-    }
-    private func removeLastShelf(_ i: Int) {
-        let n = max(0, cabinet.sections[i].shelves.count - 1)
-        cabinet.redistributeShelves(inSection: i, count: n)
-    }
-    private func deleteShelf(_ s: (section: Int, id: UUID)) {
-        cabinet.sections[s.section].shelves.removeAll { $0.id == s.id }
-        selectedShelf = nil
-    }
-    private func applyShelfHeight(_ s: (section: Int, id: UUID), _ y: Double) {
-        guard cabinet.moveShelf(section: s.section, shelf: s.id, toY: y) != nil else { return }
+            cabinet = c
+            options.selected = nil
+        } catch {}
     }
 
     // MARK: السحب المباشر من العرض ثلاثي الأبعاد
+    /// كل حساب يبدأ من نسخة التصميم عند بداية السحب، والإزاحة تراكمية.
     private func handleDrag(_ name: String, _ delta: SIMD3<Double>) {
+        guard let base = dragBase else { return }
         let parts = name.split(separator: ":").map(String.init)
-        if parts[0] == "shelf", parts.count == 3, let si = Int(parts[1]), let id = UUID(uuidString: parts[2]) {
-            if dragStartKey != name {
-                dragStartKey = name
-                dragStartY = cabinet.sections[safe: si]?.shelves.first { $0.id == id }?.y
-                selectedShelf = (si, id)
+        guard parts.count >= 2, let si = Int(parts[1]), base.sections.indices.contains(si) else { return }
+        var c = base
+        switch parts[0] {
+        case "shelf":
+            guard parts.count == 3, let id = UUID(uuidString: parts[2]),
+                  let y = base.sections[si].shelves.first(where: { $0.id == id })?.y else { return }
+            c.moveShelf(section: si, shelf: id, toY: (y + delta.y).rounded())
+        case "divider":
+            c.moveDivider(afterSection: si, delta: delta.x.rounded())
+        case "drawer":
+            guard parts.count == 3, let k = Int(parts[2]) else { return }
+            c.setDrawerHeight(section: si, to: (base.drawerSlotHeight(section: si) + delta.y / Double(k + 1)).rounded())
+        case "door":
+            if base.sections.count == 1 {
+                let w = (base.width + delta.x * 2).rounded()
+                if w >= 300 { c.resize(width: w) }
+            } else if si < base.sections.count - 1 {
+                c.moveDivider(afterSection: si, delta: delta.x.rounded())
+            } else {
+                c.moveDivider(afterSection: si - 1, delta: delta.x.rounded())
             }
-            if let y0 = dragStartY { cabinet.moveShelf(section: si, shelf: id, toY: y0 + delta.y) }
-        } else if parts[0] == "divider", parts.count == 2, let si = Int(parts[1]) {
-            if dragStartKey != name { dragStartKey = name; dividerApplied = 0 }
-            let inc = delta.x - dividerApplied
-            if cabinet.moveDivider(afterSection: si, delta: inc) { dividerApplied = delta.x }
+        default: return
         }
+        if c != cabinet { cabinet = c }
     }
 
-    private func handleTap(_ name: String?) {
-        guard let name else { selectedShelf = nil; return }
-        let parts = name.split(separator: ":").map(String.init)
-        if parts[0] == "shelf", parts.count == 3, let si = Int(parts[1]), let id = UUID(uuidString: parts[2]) { selectedShelf = (si, id) }
+    private func endDrag() {
+        if let base = dragBase, base != cabinet { history.record(base, coalescing: 0) }
+        dragBase = nil
     }
 }
 

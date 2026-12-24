@@ -19,6 +19,9 @@ public struct Hole: Equatable, Sendable {
     public var diameter: Double
     public var depth: Double      // 0 = نافذ
     public var kind: Kind
+    public init(x: Double, y: Double, diameter: Double, depth: Double, kind: Kind) {
+        self.x = x; self.y = y; self.diameter = diameter; self.depth = depth; self.kind = kind
+    }
 }
 
 public struct EdgeSet: OptionSet, Sendable {
@@ -51,6 +54,12 @@ public struct Panel: Equatable, Sendable, Identifiable {
     public var holes: [Hole]
     public var banding: EdgeSet
     public var notes: [String]
+
+    public init(id: Int, code: String, name: String, width: Double, height: Double, thickness: Double,
+                quantity: Int = 1, holes: [Hole] = [], banding: EdgeSet = [], notes: [String] = []) {
+        self.id = id; self.code = code; self.name = name; self.width = width; self.height = height
+        self.thickness = thickness; self.quantity = quantity; self.holes = holes; self.banding = banding; self.notes = notes
+    }
 
     /// طول شريط التلبيس لكل الكمية (مم).
     public var bandingLength: Double {

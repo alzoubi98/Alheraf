@@ -3,11 +3,14 @@ import SwiftData
 import HirfaCore
 
 enum Tool: String, Hashable, CaseIterable, Identifiable {
-    case calculator, cutting, cabinet, kitchen, drawing, cost, inventory, reports, materials, settings
+    case calculator, drawerCalc, doorCalc, cutting, cabinet, kitchen, manufacturing, drawing, cost, inventory, reports, materials, settings
     var id: String { rawValue }
     var title: String {
         switch self {
         case .calculator: return "حاسبة النجارة"
+        case .drawerCalc: return "حاسبة الأدراج"
+        case .doorCalc: return "الأبواب والمفصلات"
+        case .manufacturing: return "تعليمات التصنيع"
         case .cutting: return "تقطيع الألواح"
         case .cabinet: return "تصميم الخزائن"
         case .kitchen: return "تصميم المطابخ"
@@ -22,6 +25,9 @@ enum Tool: String, Hashable, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .calculator: return "plusminus.circle"
+        case .drawerCalc: return "tray.2"
+        case .doorCalc: return "door.left.hand.closed"
+        case .manufacturing: return "wrench.and.screwdriver"
         case .cutting: return "square.split.2x2"
         case .cabinet: return "cabinet"
         case .kitchen: return "refrigerator"
@@ -34,7 +40,7 @@ enum Tool: String, Hashable, CaseIterable, Identifiable {
         }
     }
     /// أدوات تعمل على مشروع محدد.
-    var needsProject: Bool { [.cutting, .cabinet, .kitchen, .drawing, .cost, .reports].contains(self) }
+    var needsProject: Bool { [.cutting, .cabinet, .kitchen, .manufacturing, .drawing, .cost, .reports].contains(self) }
 }
 
 struct RootView: View {
@@ -54,6 +60,8 @@ struct ToolDestination: View {
     var body: some View {
         switch tool {
         case .calculator: CalculatorView()
+        case .drawerCalc: DrawerCalcView()
+        case .doorCalc: DoorCalcView()
         case .inventory: InventoryView()
         case .materials: MaterialsView()
         case .settings: SettingsView()

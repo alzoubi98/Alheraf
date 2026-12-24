@@ -237,7 +237,8 @@ struct DrawingView: View {
     }
     private func rotate(_ i: Int, _ deg: Double) {
         pushUndo(shapes)
-        let c = center(shapes[i].points), a = deg * .pi / 180
+        let c = shapes[i].kind == .circle ? shapes[i].points[0] : center(shapes[i].points)
+        let a = deg * .pi / 180
         // المستطيل/المربع يُحوَّل إلى مضلع عند التدوير حتى يبقى الشكل صحيحاً
         var pts = shapes[i].points
         if shapes[i].kind == .rect || shapes[i].kind == .square, pts.count == 2 {
@@ -253,7 +254,8 @@ struct DrawingView: View {
     }
     private func scale(_ i: Int, _ f: Double) {
         pushUndo(shapes)
-        let c = center(shapes[i].points)
+        // الدائرة تُكبَّر حول مركزها (النقطة الأولى)
+        let c = shapes[i].kind == .circle ? shapes[i].points[0] : center(shapes[i].points)
         shapes[i].points = shapes[i].points.map { DrawingPoint(x: c.x + ($0.x - c.x) * f, y: c.y + ($0.y - c.y) * f) }
         persist()
     }
