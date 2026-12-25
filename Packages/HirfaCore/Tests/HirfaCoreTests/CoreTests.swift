@@ -444,9 +444,9 @@ final class ConstructionTests: XCTestCase {
     func testTopSitsOnSides() {
         let c = Cabinet(height: 2000, width: 1000, depth: 556, thickness: 18)
         let parts = c.parts()
-        XCTAssertEqual(parts.first { $0.name == "جانب" }?.length, 1982)
+        XCTAssertEqual(parts.first { $0.name == "جانب" }?.length, 1964)
         XCTAssertEqual(parts.first { $0.name == "سقف" }?.length, 1000)
-        XCTAssertEqual(parts.first { $0.name == "قاعدة" }?.length, 964)
+        XCTAssertEqual(parts.first { $0.name == "قاعدة" }?.length, 1000)
         let top = ManufacturingPlan.make(c).panels.first { $0.name == "سقف" }!
         XCTAssertEqual(top.width, 1000)
         XCTAssertTrue(top.holes.contains { $0.x == 9 })
@@ -532,5 +532,44 @@ final class MultiSheetTests: XCTestCase {
             XCTAssertFalse(CuttingOptimizer.hasOverlap(all, kerf: s.kerf))
             XCTAssertTrue(CuttingOptimizer.isWithinBounds(all, margin: s.edgeMargin))
         }
+    }
+}
+
+final class ManualCutTests: XCTestCase {
+    func testHingeSideAndSwap() throws {
+        var c = Cabinet()
+        try c.setSections(count: 2, shelvesPerSection: 1)
+        c.sections[0].doors = 1
+        XCTAssertTrue(c.doorLayouts(section: 0)[0].hingeLeft)
+        c.sections[0].hingeRight = true
+        XCTAssertFalse(c.doorLayouts(section: 0)[0].hingeLeft)
+        c.swapSections(0, 1)
+        XCTAssertEqual(c.sections[1].doors, 1)
+        XCTAssertTrue(c.validate().isEmpty)
+    }
+
+    func testSnapAndMoveBetweenSheets() {
+        let sheet = StockSheet(length: 1000, width: 500)
+        let s = CutSettings(kerf: 3, edgeMargin: 0)
+        let a = PlacedPart(id: UUID(), partID: UUID(), name: "أ", x: 0, y: 0, length: 400, width: 200, rotated: false, cutOrder: 1)
+        let b = PlacedPart(id: UUID(), partID: UUID(), name: "ب", x: 0, y: 0, length: 300, width: 200, rotated: false, cutOrder: 1)
+        let l1 = SheetLayout(id: 1, sheet: sheet, placements: [a])
+        let l2 = SheetLayout(id: 2, sheet: sheet, placements: [b])
+        // إفلات متداخل قليلاً يلتقط حافة القطعة المجاورة
+        let spot = CuttingOptimizer.snapped(x: 390, y: 8, length: 200, width: 200, in: l1, excluding: nil, settings: s, tolerance: 40)
+        XCTAssertEqual(spot?.x, 403)
+        XCTAssertEqual(spot?.y, 0)
+        let moved = CuttingOptimizer.move(placement: b.id, from: 1, to: 0, in: [l1, l2], part: nil, settings: s)
+        XCTAssertEqual(moved?.count, 1)
+        XCTAssertEqual(moved?.first?.placements.count, 2)
+        XCTAssertFalse(CuttingOptimizer.hasOverlap(moved![0], kerf: 3))
+    }
+
+    func testMixedPartsFitOneSheet() {
+        let parts = [CutPart(name: "أ", length: 1200, width: 800), CutPart(name: "ب", length: 1200, width: 400),
+                     CutPart(name: "ج", length: 600, width: 600, quantity: 2), CutPart(name: "د", length: 1200, width: 600)]
+        let r = CuttingOptimizer.optimize(parts: parts, sheet: StockSheet(length: 2400, width: 1200), settings: CutSettings(kerf: 0))
+        XCTAssertEqual(r.sheetsUsed, 1)
+        XCTAssertTrue(r.unplaced.isEmpty)
     }
 }

@@ -21,7 +21,7 @@ struct BackupBundle: Codable {
 struct SettingsView: View {
     @Environment(\.modelContext) private var ctx
     @AppStorage("appearance") private var appearance = 0
-    @AppStorage("defaultUnit") private var defaultUnit = "mm"
+    @AppStorage("defaultUnit") private var defaultUnit = "cm"
     @AppStorage("kerf") private var kerf = 3.0
     @AppStorage("margin") private var margin = 0.0
     @AppStorage("currency") private var currency = "USD"

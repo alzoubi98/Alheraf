@@ -92,9 +92,9 @@ private struct ShapeCalc: View {
         Form {
             Picker("الوحدة", selection: $unit) { ForEach(LengthUnit.allCases, id: \.self) { Text($0.symbol).tag($0) } }.pickerStyle(.segmented)
             Section("الأبعاد") {
-                NumberField(title: "الطول", value: $l, unit: unit.symbol)
-                NumberField(title: "العرض", value: $w, unit: unit.symbol)
-                NumberField(title: "السماكة", value: $t, unit: unit.symbol)
+                NumberField(title: "الطول", value: $l, unit: unit.symbol, raw: true)
+                NumberField(title: "العرض", value: $w, unit: unit.symbol, raw: true)
+                NumberField(title: "السماكة", value: $t, unit: unit.symbol, raw: true)
             }
             Section("النتائج") {
                 let lm = unit.toMM(l), wm = unit.toMM(w), tm = unit.toMM(t)
@@ -148,12 +148,12 @@ private struct DivisionCalc: View {
     @State private var corner = 90.0
     var body: some View {
         Form {
-            Section("تقسيم مسافة بقواطع (مم)") {
+            Section("تقسيم مسافة بقواطع") {
                 NumberField(title: "المسافة الكلية", value: $total, unit: "mm")
                 IntField(title: "عدد الأقسام", value: $count, range: 1...50)
                 NumberField(title: "سماكة القاطع", value: $divider, unit: "mm")
                 if let w = WoodworkMath.equalDivisions(total: total, count: count, dividerThickness: divider) {
-                    HStack { Text("عرض القسم الصافي"); Spacer(); Text("\(NumberParser.format(w, maxFractionDigits: 2)) mm").monospacedDigit() }
+                    HStack { Text("عرض القسم الصافي"); Spacer(); Text(Units.text(w)).monospacedDigit() }
                 } else { Text("المسافة لا تكفي").foregroundStyle(.red) }
             }
             Section("زوايا القص") {
@@ -162,7 +162,7 @@ private struct DivisionCalc: View {
                 NumberField(title: "عرض القطعة", value: $width, unit: "mm")
                 NumberField(title: "زاوية المنشار", value: $angle, unit: "°")
                 if let m = WoodworkMath.miterLength(width: width, angleDegrees: angle) {
-                    HStack { Text("طول القص المائل"); Spacer(); Text("\(NumberParser.format(m, maxFractionDigits: 2)) mm").monospacedDigit() }
+                    HStack { Text("طول القص المائل"); Spacer(); Text(Units.text(m)).monospacedDigit() }
                 } else { Text("زاوية غير صالحة").foregroundStyle(.red) }
             }
         }.scrollDismissesKeyboard(.interactively)

@@ -143,7 +143,7 @@ struct CabinetEditorView: View {
             IntField(title: "عدد الأدراج", value: drawerCount(si), range: 0...8)
             if let box = cabinet.drawerBox(section: si) {
                 info("الصندوق (عرض × ارتفاع × عمق)", "\(fmt(box.boxWidth)) × \(fmt(box.boxHeight)) × \(fmt(box.slideLength))")
-                info("طول السكة", "\(fmt(box.slideLength)) مم")
+                info("طول السكة", Units.text(box.slideLength))
             }
             Button("حذف الأدراج", role: .destructive) { cabinet.setDrawers(section: si, count: 0); options.selected = nil }
         }
@@ -153,6 +153,7 @@ struct CabinetEditorView: View {
         Section("أبواب — قسم \(si + 1)") {
             IntField(title: "عدد الأبواب", value: doorCount(si), range: 0...2)
             NumberField(title: "عرض القسم", value: sectionWidth(si), unit: "mm")
+            doorSideControls(si)
             if let d = cabinet.doorLayouts(section: si).first {
                 info("الباب (عرض × ارتفاع × سماكة)", "\(fmt(d.width)) × \(fmt(d.height)) × \(fmt(cabinet.thickness))")
                 info("المفصلات لكل باب", "\(cabinet.hinges(forDoorHeight: d.height, width: d.width))")
@@ -161,8 +162,31 @@ struct CabinetEditorView: View {
         }
     }
 
+    @ViewBuilder private func doorSideControls(_ si: Int) -> some View {
+        if cabinet.sections[safe: si]?.doors == 1 {
+            Picker("مفصلات الباب", selection: Binding(
+                get: { cabinet.sections[safe: si]?.hingeRight ?? false },
+                set: { if cabinet.sections.indices.contains(si) { cabinet.sections[si].hingeRight = $0 } })) {
+                Text("يسار").tag(false); Text("يمين").tag(true)
+            }.pickerStyle(.segmented)
+        }
+        if cabinet.sections.count > 1 {
+            HStack {
+                Button("انقل القسم يساراً") { swap(si, si - 1) }.disabled(si == 0)
+                Spacer()
+                Button("انقل القسم يميناً") { swap(si, si + 1) }.disabled(si >= cabinet.sections.count - 1)
+            }
+            .buttonStyle(.borderless).font(.footnote)
+        }
+    }
+
+    private func swap(_ a: Int, _ b: Int) {
+        cabinet.swapSections(a, b)
+        options.selected = nil
+    }
+
     private var dimensionsSection: some View {
-        Section("الأبعاد (مم)") {
+        Section("الأبعاد") {
             NumberField(title: "الارتفاع", value: dimension(\.height, min: 300), unit: "mm")
             NumberField(title: "العرض", value: dimension(\.width, min: 300), unit: "mm")
             NumberField(title: "العمق", value: dimension(\.depth, min: 150), unit: "mm")
@@ -180,7 +204,7 @@ struct CabinetEditorView: View {
             }
             if cabinet.handleStyle == .bar {
                 Picker("المسافة بين الثقبين", selection: Binding(get: { cabinet.handlePitch }, set: { cabinet.handleSpacing = $0 })) {
-                    ForEach([96.0, 128, 160, 192], id: \.self) { Text("\(fmt($0)) مم").tag($0) }
+                    ForEach([96.0, 128, 160, 192], id: \.self) { Text(Units.text($0)).tag($0) }
                 }
             }
         }
@@ -214,13 +238,14 @@ struct CabinetEditorView: View {
             }
             ForEach(Array(cabinet.sections.enumerated()), id: \.element.id) { i, s in
                 VStack(alignment: .leading) {
-                    Text("القسم \(i + 1) — العرض \(fmt(s.width)) مم").font(.subheadline.bold())
+                    Text("القسم \(i + 1) — العرض \(Units.text(s.width))").font(.subheadline.bold())
                     Stepper("الرفوف: \(s.shelves.count)",
                             onIncrement: { cabinet.addShelf(section: i) },
                             onDecrement: {
                                 if let last = cabinet.sections[safe: i]?.shelves.last { cabinet.removeShelf(section: i, id: last.id) }
                             })
                     IntField(title: "الأبواب", value: doorCount(i), range: 0...2)
+                    doorSideControls(i)
                     IntField(title: "الأدراج", value: drawerCount(i), range: 0...8)
                     NumberField(title: "عرض القسم", value: sectionWidth(i), unit: "mm")
                 }
@@ -265,7 +290,7 @@ struct CabinetEditorView: View {
     }
 
     // MARK: روابط مساعدة
-    private func fmt(_ v: Double) -> String { NumberParser.format(v, maxFractionDigits: 1) }
+    private func fmt(_ v: Double) -> String { Units.num(v) }
     private func info(_ a: String, _ b: String) -> some View {
         HStack { Text(a); Spacer(); Text(b).monospacedDigit().foregroundStyle(.secondary) }.font(.footnote)
     }

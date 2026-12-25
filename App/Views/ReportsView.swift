@@ -135,20 +135,21 @@ enum PDFReport {
     }
 
     private static func n(_ v: Double) -> String { NumberParser.format(v, maxFractionDigits: 2) }
+    private static func len(_ v: Double) -> String { Units.num(v) }
 
     private static func design(_ w: Writer, _ p: Project) {
         w.para("التصميم والقياسات", size: 15, bold: true)
         if let img = snapshot(of: p) { w.image(img) }
         if let c = p.cabinet {
-            w.para("الأبعاد: \(n(c.width)) × \(n(c.height)) × \(n(c.depth)) مم — سماكة \(n(c.thickness)) مم — الأقسام \(c.sections.count)")
+            w.para("الأبعاد: \(len(c.width)) × \(len(c.height)) × \(Units.text(c.depth)) — سماكة \(Units.text(c.thickness)) — الأقسام \(c.sections.count)")
             w.row(["القطعة", "الكمية", "الطول", "العرض", "السماكة"], widths: [0.34, 0.12, 0.18, 0.18, 0.18], bold: true)
-            for part in c.parts() { w.row([part.name, "\(part.quantity)", n(part.length), n(part.width), n(part.thickness)], widths: [0.34, 0.12, 0.18, 0.18, 0.18]) }
+            for part in c.parts() { w.row([part.name, "\(part.quantity)", len(part.length), len(part.width), len(part.thickness)], widths: [0.34, 0.12, 0.18, 0.18, 0.18]) }
             w.para("المفصلات: \(c.hingeCount) — الأدراج: \(c.drawerCount)", size: 10)
         }
         if let k = p.kitchen {
-            w.para("المطبخ: \(n(k.room.wall1Length)) مم × \(n(k.room.wall2Length)) مم — \(k.units.count) وحدة")
+            w.para("المطبخ: \(Units.text(k.room.wall1Length)) × \(Units.text(k.room.wall2Length)) — \(k.units.count) وحدة")
             w.row(["الوحدة", "العرض", "الارتفاع", "العمق"], widths: [0.37, 0.21, 0.21, 0.21], bold: true)
-            for u in k.units { w.row([u.name, n(u.width), n(u.height), n(u.depth)], widths: [0.37, 0.21, 0.21, 0.21]) }
+            for u in k.units { w.row([u.name, len(u.width), len(u.height), len(u.depth)], widths: [0.37, 0.21, 0.21, 0.21]) }
         }
         let dr = p.drawing
         if !dr.isEmpty, let img = drawingImage(dr) { w.para("الرسم الهندسي", size: 13, bold: true); w.image(img) }
@@ -163,10 +164,10 @@ enum PDFReport {
         else { w.para("لا يوجد تصميم.", color: .gray); return }
         for c in cabinets {
             let plan = ManufacturingPlan.make(c)
-            w.para("\(c.name) — \(n(c.width)) × \(n(c.height)) × \(n(c.depth)) مم", size: 13, bold: true)
+            w.para("\(c.name) — \(len(c.width)) × \(len(c.height)) × \(Units.text(c.depth))", size: 13, bold: true)
             w.para("مفصلات: \(plan.hingeCount) — أزواج سكك: \(plan.slidePairs) — حوامل رفوف: \(plan.shelfPins) — تلبيس: \(n(plan.bandingLength / 1000)) م")
             for panel in plan.panels {
-                w.para("\(panel.code) — \(panel.name) — \(n(panel.width)) × \(n(panel.height)) × \(n(panel.thickness)) — العدد \(panel.quantity)", size: 11, bold: true)
+                w.para("\(panel.code) — \(panel.name) — \(len(panel.width)) × \(len(panel.height)) × \(Units.text(panel.thickness)) — العدد \(panel.quantity)", size: 11, bold: true)
                 w.image(PanelRenderer.image(panel), maxH: 200)
             }
             w.para("خطوات التصنيع", size: 12, bold: true)
@@ -179,15 +180,16 @@ enum PDFReport {
 
     private static func cut(_ w: Writer, _ p: Project) {
         w.para("قائمة القص", size: 15, bold: true)
+        w.para("القياسات بوحدة: \(Units.short(Units.current))", size: 10, color: .gray)
         let ls = p.cutLayouts
         if ls.isEmpty { w.para("لم يتم تشغيل التقطيع بعد.", color: .gray); return }
         let used = ls.reduce(0) { $0 + $1.usedArea }, total = ls.reduce(0) { $0 + $1.totalArea }
         w.para("الألواح: \(ls.count) — الهدر: \(n(WoodworkMath.wastePercent(usedArea: used, totalArea: total)))% — التكلفة: \(n(ls.reduce(0) { $0 + $1.sheet.price })) \(p.currency)")
         for l in ls {
-            w.para("اللوح \(l.id) \(l.sheet.offcutID == nil ? "" : "(من البقايا) ")— \(l.sheet.label ?? "") \(n(l.sheet.thickness)) مم — \(n(l.sheet.length)) × \(n(l.sheet.width)) مم — هدر \(n(l.wastePercent))%", size: 12, bold: true)
+            w.para("اللوح \(l.id) \(l.sheet.offcutID == nil ? "" : "(من البقايا) ")— \(l.sheet.label ?? "") \(Units.text(l.sheet.thickness)) — \(len(l.sheet.length)) × \(Units.text(l.sheet.width)) — هدر \(n(l.wastePercent))%", size: 12, bold: true)
             w.image(layoutImage(l), maxH: 170)
             w.row(["الترتيب", "القطعة", "الطول", "العرض", "X", "Y"], widths: [0.12, 0.28, 0.15, 0.15, 0.15, 0.15], bold: true)
-            for pl in l.placements { w.row(["\(pl.cutOrder)", pl.name + (pl.rotated ? " ↻" : ""), n(pl.length), n(pl.width), n(pl.x), n(pl.y)], widths: [0.12, 0.28, 0.15, 0.15, 0.15, 0.15]) }
+            for pl in l.placements { w.row(["\(pl.cutOrder)", pl.name + (pl.rotated ? " ↻" : ""), len(pl.length), len(pl.width), len(pl.x), len(pl.y)], widths: [0.12, 0.28, 0.15, 0.15, 0.15, 0.15]) }
             w.gap()
         }
     }

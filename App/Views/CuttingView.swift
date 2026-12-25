@@ -13,7 +13,7 @@ struct CuttingView: View {
     @State private var parts: [CutPart] = []
     @State private var layouts: [SheetLayout] = []
     @State private var unplaced: [CutPart] = []
-    @State private var manual = false
+    @State private var showEditor = false
     @State private var edited = false
     @State private var stale = false
     @State private var useOffcuts = true
@@ -46,11 +46,16 @@ struct CuttingView: View {
             Button("تأكيد القص") { commit() }
             Button("إلغاء", role: .cancel) {}
         }
+        .fullScreenCover(isPresented: $showEditor) {
+            SheetEditorView(layouts: $layouts, settings: settings, parts: parts) {
+                edited = true; persist(); updateRequirements()
+            }
+        }
     }
 
     // MARK: الأقسام
     private var stocksSection: some View {
-        Section("الألواح الأصلية (مم)") {
+        Section("الألواح الأصلية") {
             ForEach(stocks.indices, id: \.self) { i in
                 StockRow(stock: Binding(get: { stocks[safe: i] ?? StockSheet(length: 2440, width: 1220) },
                                         set: { if stocks.indices.contains(i) { stocks[i] = $0 } }),
@@ -59,7 +64,7 @@ struct CuttingView: View {
             .onDelete { stocks.remove(atOffsets: $0) }
             Menu {
                 ForEach(materials) { m in
-                    Button("\(m.name) — \(NumberParser.format(m.thickness)) مم") {
+                    Button("\(m.name) — \(Units.text(m.thickness))") {
                         stocks.append(StockSheet(length: 2440, width: 1220, thickness: m.thickness, price: m.price, grain: m.grain, label: m.name))
                     }
                 }
@@ -81,7 +86,8 @@ struct CuttingView: View {
     private var actionsSection: some View {
         Section {
             Button { runAuto() } label: { Label("توزيع تلقائي", systemImage: "wand.and.stars") }.disabled(parts.isEmpty || stocks.isEmpty)
-            Toggle("وضع التوزيع اليدوي (اسحب القطع)", isOn: $manual).disabled(layouts.isEmpty || project.cutCommitted)
+            Button { showEditor = true } label: { Label("تعديل يدوي: تحريك ونقل بين الألواح", systemImage: "hand.draw") }
+                .disabled(layouts.isEmpty || project.cutCommitted)
             if stale {
                 Label("تغيرت المدخلات بعد تعديلك اليدوي، أعد التوزيع التلقائي.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange).font(.footnote)
@@ -109,16 +115,16 @@ struct CuttingView: View {
                     Button("اعتماد القص وحفظ البقايا") { confirmCommit = true }.disabled(layouts.isEmpty || stale)
                 }
             }
-            ForEach($layouts) { $layout in
-                Section("اللوح \(layout.id)\(layout.sheet.offcutID == nil ? "" : " (بقية)") — \(layout.sheet.label ?? "") \(NumberParser.format(layout.sheet.thickness)) مم — استغلال \(NumberParser.format(100 - layout.wastePercent, maxFractionDigits: 1))%") {
-                    SheetCanvas(layout: $layout, settings: settings, manual: manual, parts: parts, onChange: { edited = true; persist() })
+            ForEach(layouts) { layout in
+                Section("اللوح \(layout.id)\(layout.sheet.offcutID == nil ? "" : " (بقية)") — \(layout.sheet.label ?? "") \(Units.text(layout.sheet.thickness)) — استغلال \(NumberParser.format(100 - layout.wastePercent, maxFractionDigits: 1))%") {
+                    SheetPreview(layout: layout)
                         .frame(height: 220)
                     ForEach(layout.placements) { pl in
                         HStack {
                             Text("\(pl.cutOrder)").font(.caption.bold()).frame(width: 24)
                             Text(pl.name)
                             Spacer()
-                            Text("\(NumberParser.format(pl.length)) × \(NumberParser.format(pl.width))\(pl.rotated ? " ↻" : "")").monospacedDigit().font(.footnote)
+                            Text("\(Units.num(pl.length)) × \(Units.num(pl.width))\(pl.rotated ? " ↻" : "")").monospacedDigit().font(.footnote)
                         }
                     }
                 }
@@ -156,7 +162,7 @@ struct CuttingView: View {
     }
 
     private func runAuto() {
-        manual = false; edited = false; stale = false
+        edited = false; stale = false
         project.cutCommitted = false
         compute()
         note = result.sheetsUsed == 0 ? "لم توضع أي قطعة؛ تأكد من مقاسات الألواح وسماكتها." : nil
@@ -232,7 +238,6 @@ struct CuttingView: View {
             }
         }
         project.cutCommitted = true
-        manual = false
         try? ctx.save()
         note = nil
     }
@@ -242,7 +247,7 @@ private struct StockRow: View {
     @Binding var stock: StockSheet
     let currency: String
     var body: some View {
-        DisclosureGroup("\(stock.label ?? "لوح") \(NumberParser.format(stock.thickness)) مم — \(NumberParser.format(stock.length)) × \(NumberParser.format(stock.width))") {
+        DisclosureGroup("\(stock.label ?? "لوح") \(Units.text(stock.thickness)) — \(Units.num(stock.length)) × \(Units.text(stock.width))") {
             NumberField(title: "الطول", value: $stock.length, unit: "mm")
             NumberField(title: "العرض", value: $stock.width, unit: "mm")
             NumberField(title: "السماكة", value: $stock.thickness, unit: "mm")
@@ -269,80 +274,5 @@ private struct PartRow: View {
                 Text("بدون").tag(GrainDirection.none); Text("مع الطول").tag(GrainDirection.alongLength); Text("مع العرض").tag(GrainDirection.alongWidth)
             }
         }.padding(.vertical, 4)
-    }
-}
-
-/// رسم لوح مع سحب القطع يدوياً (يمنع التداخل ويظهر المساحات غير المستخدمة بلون مختلف).
-struct SheetCanvas: View {
-    @Binding var layout: SheetLayout
-    let settings: CutSettings
-    let manual: Bool
-    let parts: [CutPart]
-    var onChange: () -> Void
-
-    @State private var dragID: UUID?
-    @State private var dragDelta: CGSize = .zero
-    @State private var selected: UUID?
-
-    var body: some View {
-        GeometryReader { geo in
-            let scale = min(geo.size.width / layout.sheet.length, geo.size.height / layout.sheet.width)
-            let W = layout.sheet.length * scale, H = layout.sheet.width * scale
-            ZStack(alignment: .topLeading) {
-                Rectangle().fill(Color.gray.opacity(0.18)).frame(width: W, height: H)
-                    .overlay(Rectangle().stroke(Color.gray, lineWidth: 1))
-                ForEach(layout.placements) { p in
-                    let isDrag = dragID == p.id
-                    let nx = p.x + (isDrag ? Double(dragDelta.width) / scale : 0)
-                    let ny = p.y + (isDrag ? Double(dragDelta.height) / scale : 0)
-                    let valid = !isDrag || CuttingOptimizer.canPlace(x: nx, y: ny, length: p.length, width: p.width, in: layout, excluding: p.id, settings: settings)
-                    Rectangle()
-                        .fill((valid ? Color(hue: hue(p.name), saturation: 0.45, brightness: 0.9) : Color.red.opacity(0.7)))
-                        .overlay(Rectangle().stroke(selected == p.id ? Color.blue : Color.black.opacity(0.5), lineWidth: selected == p.id ? 2 : 0.5))
-                        .overlay(Text("\(p.cutOrder)").font(.system(size: 10, weight: .bold)).foregroundStyle(.black.opacity(0.7)))
-                        .frame(width: max(2, p.length * scale), height: max(2, p.width * scale))
-                        .offset(x: nx * scale, y: ny * scale)
-                        .onTapGesture { if manual { selected = p.id } }
-                        .gesture(manual ? DragGesture()
-                            .onChanged { v in dragID = p.id; dragDelta = v.translation }
-                            .onEnded { v in
-                                let x = (p.x + Double(v.translation.width) / scale).rounded()
-                                let y = (p.y + Double(v.translation.height) / scale).rounded()
-                                if CuttingOptimizer.canPlace(x: x, y: y, length: p.length, width: p.width, in: layout, excluding: p.id, settings: settings),
-                                   let i = layout.placements.firstIndex(where: { $0.id == p.id }) {
-                                    layout.placements[i].x = x; layout.placements[i].y = y
-                                    reorder(); onChange()
-                                }
-                                dragID = nil; dragDelta = .zero
-                            } : nil)
-                }
-            }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-            .overlay(alignment: .bottomTrailing) {
-                if manual, let sel = selected, let p = layout.placements.first(where: { $0.id == sel }) {
-                    Button { rotate(p) } label: { Label("تدوير", systemImage: "rotate.right") }
-                        .buttonStyle(.borderedProminent).controlSize(.small).padding(4)
-                }
-            }
-        }
-    }
-
-    private func hue(_ s: String) -> Double { Double(abs(s.hashValue) % 360) / 360 }
-
-    private func reorder() {
-        layout.placements.sort { ($0.y, $0.x) < ($1.y, $1.x) }
-        for i in layout.placements.indices { layout.placements[i].cutOrder = i + 1 }
-    }
-
-    private func rotate(_ p: PlacedPart) {
-        guard let i = layout.placements.firstIndex(where: { $0.id == p.id }) else { return }
-        // لا ندوّر قطعة ممنوعة من التدوير أو مقيدة بالعروق
-        if let part = parts.first(where: { $0.id == p.partID }),
-           CuttingOptimizer.orientationsFor(part, sheet: layout.sheet).count < 2 { return }
-        if CuttingOptimizer.canPlace(x: p.x, y: p.y, length: p.width, width: p.length, in: layout, excluding: p.id, settings: settings) {
-            layout.placements[i].length = p.width; layout.placements[i].width = p.length
-            layout.placements[i].rotated.toggle()
-            onChange()
-        }
     }
 }

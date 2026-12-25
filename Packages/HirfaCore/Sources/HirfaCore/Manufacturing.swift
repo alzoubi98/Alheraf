@@ -130,16 +130,13 @@ public struct ManufacturingPlan: Equatable, Sendable {
                     let origin = c.thickness - base
                     for p in DoorCalculator.hingePositions(height: door.height, count: n) {
                         for dy in [-16.0, 16.0] {
-                            out.append(Hole(x: DoorCalculator.plateFromFront, y: door.y + p + dy - origin, diameter: 5, depth: 12, kind: .hingePlate))
+                            out.append(Hole(x: DoorCalculator.plateFromFront, y: min(max(door.y + p + dy - origin, 8), c.sideHeight - 8), diameter: 5, depth: 12, kind: .hingePlate))
                         }
                     }
                 }
             }
             return out
         }
-
-        // براغي القاعدة تمر عبر الجانبين
-        let assembly: [Hole] = [endX, depth - endX].map { Hole(x: $0, y: t / 2, diameter: 7, depth: 0, kind: .assembly) }
 
         /// ثقوب المقبض على واجهة بعرض w وارتفاع h حول مركز (cx, cy).
         func handleHoles(cx: Double, cy: Double, h: Double, w: Double, vertical: Bool) -> [Hole] {
@@ -156,29 +153,32 @@ public struct ManufacturingPlan: Equatable, Sendable {
         }
         let last = c.sections.count - 1
         if last >= 0 {
-            add("جانب أيسر", depth, c.sideHeight, t, holes: assembly + faceHoles(section: 0, base: t, hingedHere: true, leftSide: true),
+            add("جانب أيسر", depth, c.sideHeight, t, holes: faceHoles(section: 0, base: 0, hingedHere: true, leftSide: true),
                 banding: [.left], notes: ["الوجه المرسوم هو الداخلي، والحافة اليسرى في الرسم هي الأمامية"])
-            add("جانب أيمن", depth, c.sideHeight, t, holes: assembly + faceHoles(section: last, base: t, hingedHere: true, leftSide: false),
+            add("جانب أيمن", depth, c.sideHeight, t, holes: faceHoles(section: last, base: 0, hingedHere: true, leftSide: false),
                 banding: [.left], notes: ["الوجه المرسوم هو الداخلي، والحافة اليسرى في الرسم هي الأمامية"])
         }
 
-        // السقف فوق الجانبين: البراغي تمر من السقف إلى رأس كل جانب وقاطع. x من اليسار، y من الأمام
+        // البراغي تمر من السقف والقاعدة إلى رأسي كل جانب وقاطع. x من اليسار، y من الأمام
         var topHoles: [Hole] = []
         var bottomHoles: [Hole] = []
         let ys = [endX, depth - endX]
         for x in [t / 2, c.width - t / 2] {
-            for y in ys { topHoles.append(Hole(x: x, y: y, diameter: 7, depth: 0, kind: .assembly)) }
+            for y in ys {
+                topHoles.append(Hole(x: x, y: y, diameter: 7, depth: 0, kind: .assembly))
+                bottomHoles.append(Hole(x: x, y: y, diameter: 7, depth: 0, kind: .assembly))
+            }
         }
         for i in 0..<max(0, last) {
             let x = c.sectionX(i) + c.sections[i].width + t / 2
             for y in ys {
                 topHoles.append(Hole(x: x, y: y, diameter: 7, depth: 0, kind: .assembly))
-                bottomHoles.append(Hole(x: x - t, y: y, diameter: 7, depth: 0, kind: .assembly))
+                bottomHoles.append(Hole(x: x, y: y, diameter: 7, depth: 0, kind: .assembly))
             }
         }
         add("سقف", c.width, depth, t, holes: topHoles, banding: [.bottom, .left, .right],
             notes: ["يركب فوق الجانبين", "الحافة السفلية في الرسم هي الأمامية"])
-        add("قاعدة", c.innerWidth, depth, t, holes: bottomHoles, banding: [.bottom], notes: ["تركب بين الجانبين", "الحافة السفلية في الرسم هي الأمامية"])
+        add("قاعدة", c.width, depth, t, holes: bottomHoles, banding: [.bottom, .left, .right], notes: ["يركب الجانبان فوقها", "الحافة السفلية في الرسم هي الأمامية"])
 
         for i in 0..<max(0, last) {
             add("قاطع \(i + 1) — الوجه الأيسر", depth, c.innerHeight, t,
@@ -242,7 +242,7 @@ public struct ManufacturingPlan: Equatable, Sendable {
 
         var asm = [
             "تركيب قواعد المفصلات وأنصاف السكك على الجوانب والقواطع وهي مسطحة",
-            "تثبيت القاعدة بين الجانبين"
+            "تثبيت الجانبين فوق القاعدة ببراغي من الأسفل"
         ]
         if c.sections.count > 1 { asm.append("تثبيت القواطع على القاعدة") }
         asm.append("وضع السقف فوق الجانبين وتثبيته ببراغي من الأعلى")

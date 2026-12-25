@@ -36,7 +36,7 @@ struct KitchenEditorView: View {
             Form {
                 if let message { Section { Text(message).foregroundStyle(.red).font(.footnote) } }
 
-                Section("الغرفة (مم)") {
+                Section("الغرفة") {
                     Picker("الشكل", selection: $shape) {
                         Text("مستقيم").tag(KitchenShape.straight); Text("حرف L").tag(KitchenShape.lShape)
                         Text("حرف U").tag(KitchenShape.uShape); Text("متوازي").tag(KitchenShape.parallel)
@@ -81,7 +81,7 @@ struct KitchenEditorView: View {
                         Button { selected = u.id } label: {
                             HStack {
                                 Text(u.name); Spacer()
-                                Text("\(NumberParser.format(u.width)) × \(NumberParser.format(u.height)) × \(NumberParser.format(u.depth))").font(.caption).monospacedDigit()
+                                Text("\(Units.num(u.width)) × \(Units.num(u.height)) × \(Units.num(u.depth))").font(.caption).monospacedDigit()
                             }.foregroundStyle(selected == u.id ? Theme.accent : .primary)
                         }
                     }
@@ -100,7 +100,7 @@ struct KitchenEditorView: View {
 
                 Section("أسطح العمل") {
                     ForEach(KitchenGenerator.countertops(design), id: \.wall) { c in
-                        HStack { Text("الجدار \(c.wall + 1)"); Spacer(); Text("\(NumberParser.format(c.length)) × \(NumberParser.format(c.depth)) مم").font(.footnote).monospacedDigit() }
+                        HStack { Text("الجدار \(c.wall + 1)"); Spacer(); Text("\(Units.num(c.length)) × \(Units.text(c.depth))").font(.footnote).monospacedDigit() }
                     }
                 }
             }.scrollDismissesKeyboard(.interactively)

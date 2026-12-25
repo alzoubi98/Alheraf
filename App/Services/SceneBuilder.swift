@@ -188,7 +188,7 @@ enum SceneBuilder {
             let fs = max(H, W) * 0.035
             let zf = D + t + 40
             func dim(_ v: Double, _ x: Double, _ y: Double, _ z: Double, size: Double) {
-                let n = label(NumberParser.format(v, maxFractionDigits: 0), size: size)
+                let n = label(Units.num(v), size: size)
                 n.position = pos(x, y, z)
                 root.addChildNode(n)
             }
@@ -277,7 +277,7 @@ enum SceneBuilder {
                 holder.addChildNode(mark)
             }
             if o.showDims {
-                let l = label(NumberParser.format(u.width, maxFractionDigits: 0), size: 90)
+                let l = label(Units.num(u.width), size: 90)
                 l.position = SCNVector3(0, (u.height / 2) / 1000, (u.depth / 2 + 80) / 1000)
                 holder.addChildNode(l)
             }
@@ -287,7 +287,7 @@ enum SceneBuilder {
         wall.position = SCNVector3(d.room.wall1Length / 2000, d.room.height / 2000, -0.012)
         root.addChildNode(wall)
         if o.showDims {
-            let l = label(NumberParser.format(d.room.wall1Length, maxFractionDigits: 0), size: 140)
+            let l = label(Units.num(d.room.wall1Length), size: 140)
             l.position = SCNVector3(d.room.wall1Length / 2000, d.room.height / 1000 + 0.1, 0)
             root.addChildNode(l)
         }

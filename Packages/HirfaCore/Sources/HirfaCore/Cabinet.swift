@@ -34,6 +34,8 @@ public struct CabinetSection: Codable, Equatable, Sendable, Identifiable {
     public var doors: Int
     /// ارتفاع فتحة الدرج الواحد (مم). nil = القيمة الافتراضية. اختياري حتى تُقرأ التصاميم القديمة.
     public var drawerHeight: Double?
+    /// مفصلات الباب المفرد على اليمين. nil = يسار.
+    public var hingeRight: Bool?
     public init(id: UUID = UUID(), width: Double, shelves: [Shelf] = [], drawers: Int = 0, doors: Int = 0, drawerHeight: Double? = nil) {
         self.id = id; self.width = width; self.shelves = shelves; self.drawers = drawers; self.doors = doors
         self.drawerHeight = drawerHeight
@@ -78,8 +80,14 @@ public struct Cabinet: Codable, Equatable, Sendable {
     public var innerWidth: Double { width - 2 * thickness }
     public var innerHeight: Double { height - 2 * thickness }
     public var shelfDepth: Double { depth - (hasBack ? backThickness : 0) }
-    /// ارتفاع الجانبين: يركب السقف فوقهما.
-    public var sideHeight: Double { height - thickness }
+    /// ارتفاع الجانبين: يركبان فوق القاعدة ويركب السقف فوقهما.
+    public var sideHeight: Double { height - 2 * thickness }
+
+    /// يبدل موضع قسمين بكامل محتواهما (أبواب وأدراج ورفوف).
+    public mutating func swapSections(_ a: Int, _ b: Int) {
+        guard sections.indices.contains(a), sections.indices.contains(b) else { return }
+        sections.swapAt(a, b)
+    }
 
     public enum CabinetError: Error, Equatable { case tooSmall, invalidCount }
 
@@ -185,10 +193,10 @@ public struct Cabinet: Codable, Equatable, Sendable {
     /// قطع الخزانة. الظهر يُثبَّت خلف الهيكل، لذلك عمق الهيكل = العمق الكلي − سماكة الظهر.
     public func parts() -> [PartSpec] {
         var out: [PartSpec] = []
-        // السقف يركب فوق الجانبين بكامل العرض، والقاعدة بينهما
+        // الجانبان فوق القاعدة، والسقف فوق الجانبين؛ السقف والقاعدة بكامل العرض
         out.append(PartSpec(name: "جانب", length: sideHeight, width: shelfDepth, quantity: 2, thickness: thickness, isBack: false))
         out.append(PartSpec(name: "سقف", length: width, width: shelfDepth, quantity: 1, thickness: thickness, isBack: false))
-        out.append(PartSpec(name: "قاعدة", length: innerWidth, width: shelfDepth, quantity: 1, thickness: thickness, isBack: false))
+        out.append(PartSpec(name: "قاعدة", length: width, width: shelfDepth, quantity: 1, thickness: thickness, isBack: false))
         if sections.count > 1 {
             out.append(PartSpec(name: "قاطع رأسي", length: innerHeight, width: shelfDepth, quantity: sections.count - 1, thickness: thickness, isBack: false))
         }
@@ -289,7 +297,7 @@ public struct Cabinet: Codable, Equatable, Sendable {
         let x0 = sectionX(i) - o.left
         return (0..<n).map { k in
             FrontRect(x: x0 + Double(k) * (w + Cabinet.frontGap), y: bottom, width: w, height: height,
-                      hingeLeft: n == 1 || k == 0)
+                      hingeLeft: n == 1 ? !(sections[i].hingeRight ?? false) : k == 0)
         }
     }
 

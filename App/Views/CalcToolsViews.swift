@@ -1,7 +1,7 @@
 import SwiftUI
 import HirfaCore
 
-private func mm(_ v: Double) -> String { "\(NumberParser.format(v, maxFractionDigits: 1)) مم" }
+private func mm(_ v: Double) -> String { Units.text(v) }
 
 private struct ResultRow: View {
     let title: String
@@ -62,7 +62,7 @@ struct DrawerCalcView: View {
                 ResultRow(title: "أول برغي من الحافة الأمامية", value: mm(37))
             }
         } else {
-            Text("المقاسات لا تكفي: تأكد أن العمق 260 مم على الأقل وأن العرض والارتفاع يتسعان للصندوق.").foregroundStyle(.red)
+            Text("المقاسات لا تكفي: تأكد أن العمق \(Units.text(260)) على الأقل وأن العرض والارتفاع يتسعان للصندوق.").foregroundStyle(.red)
         }
     }
 }

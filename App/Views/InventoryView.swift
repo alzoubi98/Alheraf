@@ -34,7 +34,7 @@ struct InventoryView: View {
                             Spacer()
                             Text("\(NumberParser.format(it.quantity)) \(it.unitName)").monospacedDigit()
                         }
-                        Text("\(it.type) • \(NumberParser.format(it.length))×\(NumberParser.format(it.width))×\(NumberParser.format(it.thickness)) • \(money(it.unitPrice, Prefs.currency))")
+                        Text("\(it.type) • \(Units.num(it.length))×\(Units.num(it.width))×\(Units.text(it.thickness)) • \(money(it.unitPrice, Prefs.currency))")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     .swipeActions(edge: .leading) {
@@ -50,7 +50,7 @@ struct InventoryView: View {
             Section("بقايا الألواح (\(offcuts.count))") {
                 ForEach(offcuts) { o in
                     VStack(alignment: .leading) {
-                        Text("\(o.materialName) \(NumberParser.format(o.thickness)) مم — \(NumberParser.format(o.length)) × \(NumberParser.format(o.width))")
+                        Text("\(o.materialName) \(Units.text(o.thickness)) — \(Units.num(o.length)) × \(Units.text(o.width))")
                         Text(o.source).font(.caption).foregroundStyle(.secondary)
                     }
                 }.onDelete { for i in $0 { ctx.delete(offcuts[i]) }; try? ctx.save() }
@@ -182,7 +182,7 @@ struct MaterialsView: View {
                         Circle().fill(Color(hex: m.colorHex)).frame(width: 24, height: 24)
                         VStack(alignment: .leading) {
                             Text(m.name).bold()
-                            Text("\(NumberParser.format(m.thickness)) مم • \(money(m.price, Prefs.currency))").font(.caption).foregroundStyle(.secondary)
+                            Text("\(Units.text(m.thickness)) • \(money(m.price, Prefs.currency))").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }

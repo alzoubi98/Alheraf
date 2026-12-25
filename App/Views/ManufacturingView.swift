@@ -16,9 +16,10 @@ enum PanelRenderer {
         }
     }
 
+    /// رسم القطعة مع خطوط قياس: بعد كل ثقب عن الحافة اليسرى (أسفل) وعن الحافة السفلية (يساراً).
     static func image(_ p: Panel) -> UIImage {
-        let canvas = CGSize(width: 600, height: 600)
-        let inset: CGFloat = 60
+        let canvas = CGSize(width: 800, height: 800)
+        let inset: CGFloat = 130
         let s = min((canvas.width - 2 * inset) / CGFloat(max(1, p.width)), (canvas.height - 2 * inset) / CGFloat(max(1, p.height)))
         let w = CGFloat(p.width) * s, h = CGFloat(p.height) * s
         let x0 = (canvas.width - w) / 2, y0 = (canvas.height - h) / 2
@@ -37,20 +38,56 @@ enum PanelRenderer {
             if p.banding.contains(.right) { line(CGPoint(x: x0 + w, y: y0), CGPoint(x: x0 + w, y: y0 + h)) }
             UIColor.systemRed.setStroke(); edges.stroke()
 
-            let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: 18), .foregroundColor: UIColor.black]
-            func text(_ t: String, _ c: CGPoint) {
-                let str = t as NSString
-                let size = str.size(withAttributes: attrs)
-                str.draw(at: CGPoint(x: c.x - size.width / 2, y: c.y - size.height / 2), withAttributes: attrs)
+            func attrs(_ size: CGFloat, _ color: UIColor) -> [NSAttributedString.Key: Any] {
+                [.font: UIFont.boldSystemFont(ofSize: size), .foregroundColor: color]
             }
-            text(NumberParser.format(p.width, maxFractionDigits: 1), CGPoint(x: canvas.width / 2, y: y0 + h + 22))
-            text(NumberParser.format(p.height, maxFractionDigits: 1), CGPoint(x: max(35, x0 - 38), y: canvas.height / 2))
-            text(p.code, CGPoint(x: canvas.width / 2, y: max(16, y0 - 20)))
+            func text(_ t: String, _ c: CGPoint, size: CGFloat = 20, color: UIColor = .black, vertical: Bool = false) {
+                let str = t as NSString
+                let a = attrs(size, color)
+                let box = str.size(withAttributes: a)
+                ctx.cgContext.saveGState()
+                ctx.cgContext.translateBy(x: c.x, y: c.y)
+                if vertical { ctx.cgContext.rotate(by: -.pi / 2) }
+                str.draw(at: CGPoint(x: -box.width / 2, y: -box.height / 2), withAttributes: a)
+                ctx.cgContext.restoreGState()
+            }
+
+            let guides = UIBezierPath(); guides.lineWidth = 0.7
+            guides.setLineDash([4, 4], count: 2, phase: 0)
+            func unique(_ v: [Double]) -> [Double] { Array(Set(v.map { ($0 * 10).rounded() / 10 })).sorted() }
+
+            // قياسات X أسفل القطعة
+            var lastX: CGFloat = -100
+            var level = 0
+            for v in unique(p.holes.map(\.x)) {
+                let x = x0 + CGFloat(v) * s
+                level = x - lastX < 22 ? (level + 1) % 2 : 0
+                lastX = x
+                let yText = y0 + h + 34 + CGFloat(level) * 44
+                guides.move(to: CGPoint(x: x, y: y0)); guides.addLine(to: CGPoint(x: x, y: yText - 22))
+                text(Units.num(v), CGPoint(x: x, y: yText), size: 16, color: .systemBlue, vertical: true)
+            }
+            // قياسات Y على يسار القطعة
+            var lastY: CGFloat = 10_000
+            var column = 0
+            for v in unique(p.holes.map(\.y)) {
+                let y = y0 + h - CGFloat(v) * s
+                column = lastY - y < 20 ? (column + 1) % 2 : 0
+                lastY = y
+                let xText = x0 - 34 - CGFloat(column) * 52
+                guides.move(to: CGPoint(x: x0 + w, y: y)); guides.addLine(to: CGPoint(x: xText + 26, y: y))
+                text(Units.num(v), CGPoint(x: xText, y: y), size: 16, color: .systemBlue)
+            }
+            UIColor.systemBlue.setStroke(); guides.stroke()
+
+            // المقاس الكلي: العرض أعلى القطعة والارتفاع يمينها
+            text("\(p.code) — \(Units.text(p.width))", CGPoint(x: canvas.width / 2, y: max(20, y0 - 28)))
+            text(Units.text(p.height), CGPoint(x: min(canvas.width - 20, x0 + w + 30), y: canvas.height / 2), vertical: true)
 
             // الأصل أسفل اليسار
             for hole in p.holes {
                 let c = CGPoint(x: x0 + CGFloat(hole.x) * s, y: y0 + h - CGFloat(hole.y) * s)
-                let r = max(3.5, CGFloat(hole.diameter) * s / 2)
+                let r = max(4, CGFloat(hole.diameter) * s / 2)
                 color(hole.kind).setStroke()
                 let circle = UIBezierPath(ovalIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
                 circle.lineWidth = 2
@@ -76,7 +113,7 @@ struct ManufacturingView: View {
         if project.kind == .kitchen, let k = project.kitchen {
             List(k.units) { u in
                 if let c = KitchenGenerator.cabinet(for: u) {
-                    NavigationLink("\(u.name) — \(NumberParser.format(u.width)) مم — الجدار \(u.wall + 1)") {
+                    NavigationLink("\(u.name) — \(Units.text(u.width)) — الجدار \(u.wall + 1)") {
                         ManufacturingList(cabinet: c, grain: grain(c.materialName), materialName: c.materialName)
                     }
                 }
@@ -115,7 +152,7 @@ struct ManufacturingList: View {
                     } label: {
                         VStack(alignment: .leading) {
                             Text("\(p.code) — \(p.name)").bold()
-                            Text("\(NumberParser.format(p.width, maxFractionDigits: 1)) × \(NumberParser.format(p.height, maxFractionDigits: 1)) × \(NumberParser.format(p.thickness)) مم • العدد \(p.quantity) • ثقوب \(p.holes.count)")
+                            Text("\(Units.num(p.width)) × \(Units.num(p.height)) × \(Units.text(p.thickness)) • العدد \(p.quantity) • ثقوب \(p.holes.count)")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -154,21 +191,24 @@ struct PanelDetail: View {
             Image(uiImage: PanelRenderer.image(panel)).resizable().scaledToFit()
                 .environment(\.layoutDirection, .leftToRight)
             Section("القطعة") {
-                Text("\(NumberParser.format(panel.width, maxFractionDigits: 1)) × \(NumberParser.format(panel.height, maxFractionDigits: 1)) × \(NumberParser.format(panel.thickness)) مم")
+                Text("\(Units.num(panel.width)) × \(Units.num(panel.height)) × \(Units.text(panel.thickness))")
                 Text("الخامة: \(materialName) • العروق: \(grain) • العدد: \(panel.quantity)")
                 Text(panel.banding.isEmpty ? "بدون تلبيس" : "تلبيس الحواف: " + panel.banding.arabicNames.joined(separator: "، "))
                 ForEach(panel.notes, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
             }
             if !panel.holes.isEmpty {
-                Section("الثقوب (من أسفل يسار الرسم، مم)") {
-                    ForEach(Array(panel.holes.enumerated()), id: \.offset) { _, h in
-                        HStack {
-                            Circle().fill(Color(PanelRenderer.color(h.kind))).frame(width: 8, height: 8)
-                            Text(h.kind.arabicName)
-                            Spacer()
-                            Text("X \(NumberParser.format(h.x, maxFractionDigits: 1))  Y \(NumberParser.format(h.y, maxFractionDigits: 1))  ⌀\(NumberParser.format(h.diameter)) \(h.depth == 0 ? "نافذ" : "عمق " + NumberParser.format(h.depth))")
-                                .monospacedDigit()
-                        }.font(.caption)
+                Section("بعد كل ثقب عن الحواف (\(Units.short(Units.current)))، والأقطار بالمليمتر") {
+                    ForEach(Array(panel.holes.enumerated()), id: \.offset) { i, h in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                Circle().fill(Color(PanelRenderer.color(h.kind))).frame(width: 8, height: 8)
+                                Text("\(i + 1). \(h.kind.arabicName)").bold()
+                                Spacer()
+                                Text("⌀\(NumberParser.format(h.diameter)) مم \(h.depth == 0 ? "نافذ" : "عمق " + NumberParser.format(h.depth))")
+                            }
+                            Text("من اليسار \(Units.num(h.x)) • من اليمين \(Units.num(panel.width - h.x))")
+                            Text("من الأسفل \(Units.num(h.y)) • من الأعلى \(Units.num(panel.height - h.y))")
+                        }.font(.caption).monospacedDigit()
                     }
                 }
             }

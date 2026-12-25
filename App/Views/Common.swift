@@ -1,16 +1,56 @@
 import SwiftUI
 import HirfaCore
 
+/// وحدة عرض القياسات. القيم مخزنة دائماً بالمليمتر وتُحوَّل عند العرض والإدخال.
+enum Units {
+    static var current: LengthUnit { Prefs.defaultUnit }
+    static func short(_ u: LengthUnit) -> String {
+        switch u {
+        case .mm: return "مم"
+        case .cm: return "سم"
+        case .m: return "م"
+        case .inch: return "إنش"
+        case .ft: return "قدم"
+        }
+    }
+    static func digits(_ u: LengthUnit) -> Int {
+        switch u {
+        case .mm: return 1
+        case .cm: return 2
+        case .m: return 4
+        case .inch, .ft: return 3
+        }
+    }
+    /// رقم بالوحدة المختارة دون رمز.
+    static func num(_ mm: Double) -> String { NumberParser.format(current.fromMM(mm), maxFractionDigits: digits(current)) }
+    /// رقم مع رمز الوحدة.
+    static func text(_ mm: Double) -> String { "\(num(mm)) \(short(current))" }
+}
+
 /// حقل رقمي: يحتفظ بالنص أثناء الكتابة ولا يعيد تنسيقه حتى ينتهي التحرير،
 /// فلا يختفي الرقم ولا تضيع الفاصلة العشرية. يقبل الأرقام العربية والفاصلة والنقطة.
+/// unit == "mm" يعني أن القيمة طول مخزن بالمليمتر ويظهر بوحدة المستخدم.
 struct NumberField: View {
     let title: String
     @Binding var value: Double
     var unit: String? = nil
     var maxFraction = 3
+    /// لا تحويل: القيمة أصلاً بالوحدة المعروضة.
+    var raw = false
 
+    @AppStorage("defaultUnit") private var unitCode = "cm"
     @State private var text = ""
     @FocusState private var focused: Bool
+
+    private var lengthUnit: LengthUnit? {
+        unit == "mm" && !raw ? (LengthUnit(rawValue: unitCode) ?? .cm) : nil
+    }
+    private var symbol: String? { lengthUnit.map(Units.short) ?? unit }
+
+    private func shown(_ v: Double) -> String {
+        if let u = lengthUnit { return NumberParser.format(u.fromMM(v), maxFractionDigits: Units.digits(u)) }
+        return NumberParser.format(v, maxFractionDigits: maxFraction)
+    }
 
     var body: some View {
         HStack {
@@ -22,18 +62,20 @@ struct NumberField: View {
                 .focused($focused)
                 .frame(minWidth: 60, maxWidth: 140)
                 .environment(\.layoutDirection, .leftToRight)
-            if let unit { Text(unit).foregroundStyle(.secondary).font(.footnote) }
+            if let symbol { Text(symbol).foregroundStyle(.secondary).font(.footnote) }
         }
-        .onAppear { text = NumberParser.format(value, maxFractionDigits: maxFraction) }
+        .onAppear { text = shown(value) }
         .onChange(of: text) { _, new in
+            guard focused else { return }     // التنسيق البرمجي لا يغير القيمة
             if new.isEmpty { value = 0 }
-            else if let v = NumberParser.parse(new) { value = v }
+            else if let v = NumberParser.parse(new) { value = lengthUnit?.toMM(v) ?? v }
         }
         .onChange(of: value) { _, new in
-            if !focused { text = NumberParser.format(new, maxFractionDigits: maxFraction) }
+            if !focused { text = shown(new) }
         }
+        .onChange(of: unitCode) { _, _ in text = shown(value) }
         .onChange(of: focused) { _, f in
-            if !f { text = NumberParser.format(value, maxFractionDigits: maxFraction) }
+            if !f { text = shown(value) }
         }
     }
 }
@@ -91,7 +133,7 @@ extension Color {
 /// الإعدادات الافتراضية المشتركة.
 enum Prefs {
     static var defaultUnit: LengthUnit {
-        LengthUnit(rawValue: UserDefaults.standard.string(forKey: "defaultUnit") ?? "mm") ?? .mm
+        LengthUnit(rawValue: UserDefaults.standard.string(forKey: "defaultUnit") ?? "cm") ?? .cm
     }
     static var kerf: Double {
         let v = UserDefaults.standard.double(forKey: "kerf"); return v == 0 && UserDefaults.standard.object(forKey: "kerf") == nil ? 3 : v

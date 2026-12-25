@@ -92,6 +92,19 @@ public enum CuttingOptimizer {
 
     private enum SortKey: CaseIterable { case area, longSide, width, height, perimeter }
     private enum Choice: CaseIterable { case bestArea, bestShortSide, bestLongSide }
+    private enum Split: CaseIterable { case shortAxis, longAxis, horizontal, vertical }
+
+    /// مولد أرقام ثابت البذرة حتى تتكرر النتيجة نفسها لنفس المدخلات.
+    private struct Seeded: RandomNumberGenerator {
+        var state: UInt64 = 0x9E3779B97F4A7C15
+        mutating func next() -> UInt64 {
+            state &+= 0x9E3779B97F4A7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+            return z ^ (z >> 31)
+        }
+    }
 
     /// يجرب عدة ترتيبات وطرق اختيار ويرجع أقل عدد ألواح ثم أقل هدر.
     public static func optimize(parts: [CutPart], sheet: StockSheet, settings: CutSettings) -> CutResult {
@@ -106,13 +119,27 @@ public enum CuttingOptimizer {
             for i in 0..<p.quantity { items.append(Item(part: p, copy: i)) }
         }
         var best: CutResult?
+        let fills = stocks.count > 1 ? [true, false] : [true]
+        func attempt(_ order: [Item], _ choice: Choice, _ split: Split, _ largeFirst: Bool) {
+            let r = pack(items: order, stocks: stocks, settings: settings, choice: choice, split: split, largeFirst: largeFirst)
+            if best == nil || isBetter(r, than: best!) { best = r }
+        }
         for key in SortKey.allCases {
+            let order = sorted(items, by: key)
             for choice in Choice.allCases {
-                for largeFirst in (stocks.count > 1 ? [true, false] : [true]) {
-                    let r = pack(items: sorted(items, by: key), stocks: stocks, settings: settings, choice: choice, largeFirst: largeFirst)
-                    if best == nil || isBetter(r, than: best!) { best = r }
+                for split in Split.allCases {
+                    for largeFirst in fills { attempt(order, choice, split, largeFirst) }
                 }
             }
+        }
+        // محاولات عشوائية إضافية حول الترتيب حسب المساحة
+        var rng = Seeded()
+        let restarts = min(500, 16_000 / max(1, items.count))
+        for _ in 0..<restarts {
+            let order = items.map { ($0, $0.part.length * $0.part.width * Double.random(in: 0.5...1.5, using: &rng)) }
+                .sorted { $0.1 > $1.1 }.map(\.0)
+            attempt(order, Choice.allCases.randomElement(using: &rng)!, Split.allCases.randomElement(using: &rng)!,
+                    fills.randomElement(using: &rng)!)
         }
         return best ?? CutResult(layouts: [], unplaced: [])
     }
@@ -121,7 +148,10 @@ public enum CuttingOptimizer {
         if a.unplaced.count != b.unplaced.count { return a.unplaced.count < b.unplaced.count }
         if abs(a.totalCost - b.totalCost) > 1e-6 { return a.totalCost < b.totalCost }
         if a.newSheetsUsed != b.newSheetsUsed { return a.newSheetsUsed < b.newSheetsUsed }
-        return a.wastePercent < b.wastePercent - 1e-9
+        if abs(a.wastePercent - b.wastePercent) > 1e-9 { return a.wastePercent < b.wastePercent }
+        // عند التساوي: نفضّل تجميع القطع لتبقى بقية كبيرة صالحة للاستعمال
+        func packed(_ r: CutResult) -> Double { r.layouts.reduce(0) { $0 + $1.usedArea * $1.usedArea } }
+        return packed(a) > packed(b) * (1 + 1e-9)
     }
 
     private static func sorted(_ items: [Item], by key: SortKey) -> [Item] {
@@ -138,7 +168,7 @@ public enum CuttingOptimizer {
         return items.sorted { v($0) > v($1) }
     }
 
-    private static func pack(items: [Item], stocks: [StockSheet], settings: CutSettings, choice: Choice, largeFirst: Bool) -> CutResult {
+    private static func pack(items: [Item], stocks: [StockSheet], settings: CutSettings, choice: Choice, split: Split, largeFirst: Bool) -> CutResult {
         let k = settings.kerf, m = settings.edgeMargin
         var layouts: [SheetLayout] = []
         var free: [[Rect]] = []          // مستطيلات حرة لكل لوح
@@ -163,7 +193,7 @@ public enum CuttingOptimizer {
                 }
             }
             if let o = bestO, bestSheet >= 0 {
-                place(item, o, sheetIndex: bestSheet, rectIndex: bestRect, layouts: &layouts, free: &free, kerf: k)
+                place(item, o, sheetIndex: bestSheet, rectIndex: bestRect, layouts: &layouts, free: &free, kerf: k, split: split)
                 continue
             }
             // لوح جديد: البقايا الأصغر أولاً ثم الألواح الكاملة
@@ -193,7 +223,7 @@ public enum CuttingOptimizer {
                 if sc < bsc { bsc = sc; bo = o }
             }
             if let o = bo {
-                place(item, o, sheetIndex: layouts.count - 1, rectIndex: 0, layouts: &layouts, free: &free, kerf: k)
+                place(item, o, sheetIndex: layouts.count - 1, rectIndex: 0, layouts: &layouts, free: &free, kerf: k, split: split)
             }
         }
         // ترتيب القص: صفوف (Y) ثم X
@@ -259,7 +289,7 @@ public enum CuttingOptimizer {
     }
 
     private static func place(_ item: Item, _ o: (w: Double, h: Double, rot: Bool), sheetIndex s: Int, rectIndex ri: Int,
-                              layouts: inout [SheetLayout], free: inout [[Rect]], kerf k: Double) {
+                              layouts: inout [SheetLayout], free: inout [[Rect]], kerf k: Double, split: Split) {
         let r = free[s][ri]
         layouts[s].placements.append(PlacedPart(id: UUID(), partID: item.part.id, name: item.part.name,
                                                 x: r.x, y: r.y, length: o.w, width: o.h,
@@ -268,7 +298,13 @@ public enum CuttingOptimizer {
         // تقسيم Guillotine: نقص على المحور الأقصر للبقية (SAS)، مع إضافة سماكة الشفرة
         let rightW = r.w - o.w - k
         let bottomH = r.h - o.h - k
-        let splitHorizontal = (r.w - o.w) < (r.h - o.h) // تقسيم أفقي إذا كان الفائض العرضي أصغر
+        let splitHorizontal: Bool
+        switch split {
+        case .shortAxis: splitHorizontal = (r.w - o.w) < (r.h - o.h)
+        case .longAxis: splitHorizontal = (r.w - o.w) >= (r.h - o.h)
+        case .horizontal: splitHorizontal = true
+        case .vertical: splitHorizontal = false
+        }
         var newRects: [Rect] = []
         if splitHorizontal {
             // الأسفل بعرض كامل، واليمين بارتفاع القطعة
@@ -279,6 +315,80 @@ public enum CuttingOptimizer {
             if rightW > 0 { newRects.append(Rect(x: r.x + o.w + k, y: r.y, w: rightW, h: r.h)) }
         }
         free[s].append(contentsOf: newRects)
+    }
+
+    // MARK: التعديل اليدوي
+    private static func edges(length: Double, width: Double, in layout: SheetLayout, excluding id: UUID?,
+                              settings: CutSettings) -> (xs: [Double], ys: [Double]) {
+        let m = settings.edgeMargin, k = settings.kerf
+        var xs = [m, layout.sheet.length - m - length], ys = [m, layout.sheet.width - m - width]
+        for b in layout.placements where b.id != id {
+            xs += [b.x + b.length + k, b.x - k - length, b.x, b.x + b.length - length]
+            ys += [b.y + b.width + k, b.y - k - width, b.y, b.y + b.width - width]
+        }
+        return (xs, ys)
+    }
+
+    /// يلتقط أقرب موضع صالح لنقطة الإفلات، مع الانجذاب لحواف اللوح والقطع المجاورة.
+    public static func snapped(x: Double, y: Double, length: Double, width: Double, in layout: SheetLayout,
+                               excluding id: UUID?, settings: CutSettings, tolerance: Double) -> (x: Double, y: Double)? {
+        let e = edges(length: length, width: width, in: layout, excluding: id, settings: settings)
+        func search(_ limit: Double) -> (x: Double, y: Double)? {
+            var best: (x: Double, y: Double)?
+            var bestScore = Double.infinity
+            for cx in e.xs + [x] where abs(cx - x) <= limit {
+                for cy in e.ys + [y] where abs(cy - y) <= limit {
+                    // الموضع الحر (دون التقاط) له كلفة حتى تنجذب القطعة للحواف
+                    let score = (cx == x ? tolerance * 0.9 : abs(cx - x)) + (cy == y ? tolerance * 0.9 : abs(cy - y))
+                    if score < bestScore && canPlace(x: cx, y: cy, length: length, width: width, in: layout, excluding: id, settings: settings) {
+                        best = (cx, cy); bestScore = score
+                    }
+                }
+            }
+            return best
+        }
+        return search(tolerance) ?? search(tolerance * 4)
+    }
+
+    /// أول موضع فارغ (من الأعلى ثم اليسار).
+    public static func freeSpot(length: Double, width: Double, in layout: SheetLayout, settings: CutSettings) -> (x: Double, y: Double)? {
+        let e = edges(length: length, width: width, in: layout, excluding: nil, settings: settings)
+        for y in e.ys.sorted() {
+            for x in e.xs.sorted() where canPlace(x: x, y: y, length: length, width: width, in: layout, settings: settings) {
+                return (x, y)
+            }
+        }
+        return nil
+    }
+
+    /// ينقل قطعة بين لوحين. newSheet يُستخدم عندما يكون target == عدد الألواح. nil إن لم تتسع.
+    public static func move(placement id: UUID, from source: Int, to target: Int, in layouts: [SheetLayout],
+                            part: CutPart?, settings: CutSettings, newSheet: StockSheet? = nil) -> [SheetLayout]? {
+        var out = layouts
+        if target == out.count, let st = newSheet { out.append(SheetLayout(id: out.count + 1, sheet: st, placements: [])) }
+        guard source != target, out.indices.contains(source), out.indices.contains(target),
+              let i = out[source].placements.firstIndex(where: { $0.id == id }),
+              abs(out[source].sheet.thickness - out[target].sheet.thickness) < 0.1 else { return nil }
+        var placed = out[source].placements[i]
+        var sizes: [(w: Double, h: Double, rot: Bool)] = [(w: placed.length, h: placed.width, rot: placed.rotated)]
+        if let p = part {
+            let allowed = orientationsFor(p, sheet: out[target].sheet)
+            sizes = allowed.filter { $0.rot == placed.rotated } + allowed.filter { $0.rot != placed.rotated }
+        }
+        for o in sizes {
+            guard let spot = freeSpot(length: o.w, width: o.h, in: out[target], settings: settings) else { continue }
+            placed.x = spot.x; placed.y = spot.y; placed.length = o.w; placed.width = o.h; placed.rotated = o.rot
+            out[source].placements.remove(at: i)
+            out[target].placements.append(placed)
+            out.removeAll { $0.placements.isEmpty }
+            for n in out.indices {
+                out[n].id = n + 1
+                out[n].placements.sort { ($0.y, $0.x) < ($1.y, $1.x) }
+                for j in out[n].placements.indices { out[n].placements[j].cutOrder = j + 1 }
+            }
+            return out
+        }
+        return nil
     }
 
     /// فحص عدم التداخل مع مراعاة kerf (يستخدم في الاختبارات والتحقق اليدوي).

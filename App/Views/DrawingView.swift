@@ -103,7 +103,7 @@ struct DrawingView: View {
             ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: s.kind == .dimension ? 1 : 2, dash: s.kind == .dimension ? [4, 3] : []))
             if s.kind == .dimension {
                 let len = hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y)
-                ctx.draw(Text("\(NumberParser.format(len, maxFractionDigits: 1)) mm").font(.caption2), at: CGPoint(x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 - 8))
+                ctx.draw(Text(Units.text(len)).font(.caption2), at: CGPoint(x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 - 8))
             }
         case .rect, .square:
             guard pts.count >= 2 else { return }
@@ -111,14 +111,14 @@ struct DrawingView: View {
             path.addRect(r)
             ctx.stroke(path, with: .color(color), lineWidth: 2)
             let w = abs(s.points[1].x - s.points[0].x), h = abs(s.points[1].y - s.points[0].y)
-            ctx.draw(Text("\(NumberParser.format(w)) × \(NumberParser.format(h))").font(.caption2), at: CGPoint(x: r.midX, y: r.midY))
+            ctx.draw(Text("\(Units.num(w)) × \(Units.num(h))").font(.caption2), at: CGPoint(x: r.midX, y: r.midY))
         case .circle:
             guard pts.count >= 2 else { return }
             let rad = hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)
             path.addEllipse(in: CGRect(x: pts[0].x - rad, y: pts[0].y - rad, width: rad * 2, height: rad * 2))
             ctx.stroke(path, with: .color(color), lineWidth: 2)
             let rmm = hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y)
-            ctx.draw(Text("⌀\(NumberParser.format(rmm * 2, maxFractionDigits: 1))").font(.caption2), at: pts[0])
+            ctx.draw(Text("⌀\(Units.num(rmm * 2))").font(.caption2), at: pts[0])
         case .polygon:
             guard pts.count >= 3 else { return }
             path.move(to: pts[0]); for p in pts.dropFirst() { path.addLine(to: p) }; path.closeSubpath()
