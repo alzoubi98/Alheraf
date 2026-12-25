@@ -720,7 +720,7 @@ final class StressTests: XCTestCase {
             XCTAssertEqual(placed + left, parts.reduce(0) { $0 + $1.quantity }, "#\(n)")
             for l in result.layouts {
                 XCTAssertFalse(CuttingOptimizer.hasOverlap(l, kerf: settings.kerf), "#\(n)")
-                XCTAssertTrue(CuttingOptimizer.isWithinBounds(l, settings: settings), "#\(n)")
+                XCTAssertTrue(CuttingOptimizer.isWithinBounds(l, margin: settings.edgeMargin), "#\(n)")
             }
             XCTAssertTrue(result.wastePercent >= 0 && result.wastePercent <= 100, "#\(n)")
         }
