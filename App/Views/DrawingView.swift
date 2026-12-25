@@ -167,6 +167,7 @@ struct DrawingView: View {
                 vertex = nil
                 if let sel = selected, let s = shapes.first(where: { $0.id == sel }) {
                     vertex = s.points.indices.first { i in
+                        if s.kind == .circle && i == 0 { return false }     // المركز يحرك الدائرة كلها
                         let q = toScreen(s.points[i])
                         return hypot(q.x - v.startLocation.x, q.y - v.startLocation.y) < 18
                     }
