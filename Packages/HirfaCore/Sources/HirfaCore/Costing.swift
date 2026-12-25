@@ -32,10 +32,48 @@ public struct CostItem: Codable, Equatable, Sendable, Identifiable {
     public var category: CostCategory
     public var quantity: Double
     public var unitPrice: Double
+    /// الكمية والسعر الفعليان بعد الشراء. nil = لم يُسجَّل بعد.
+    public var actualQuantity: Double?
+    public var actualUnitPrice: Double?
     public init(id: UUID = UUID(), name: String, category: CostCategory, quantity: Double, unitPrice: Double) {
         self.id = id; self.name = name; self.category = category; self.quantity = quantity; self.unitPrice = unitPrice
     }
     public var total: Double { quantity * unitPrice }
+    public var hasActual: Bool { actualQuantity != nil || actualUnitPrice != nil }
+    public var actualTotal: Double? {
+        hasActual ? (actualQuantity ?? quantity) * (actualUnitPrice ?? unitPrice) : nil
+    }
+}
+
+/// مقارنة الفعلي بالمتوقع.
+public struct ActualSummary: Equatable, Sendable {
+    public var recorded: Int
+    public var unrecorded: Int
+    /// موجب = صرفت أكثر من المتوقع.
+    public var difference: Double
+    /// التكلفة المتوقعة مع استبدال البنود المسجلة بفعليها.
+    public var cost: Double
+    public var profit: Double
+}
+
+public enum ProjectStatus: String, Codable, CaseIterable, Sendable {
+    case design, approved, inProgress, ready, delivered
+
+    public var arabicName: String {
+        switch self {
+        case .design: return "تصميم وعرض سعر"
+        case .approved: return "تمت الموافقة"
+        case .inProgress: return "قيد التنفيذ"
+        case .ready: return "جاهز للتسليم"
+        case .delivered: return "تم التسليم"
+        }
+    }
+
+    /// الأيام المتبقية للتسليم (سالبة = متأخر). nil بعد التسليم أو دون موعد.
+    public func daysLeft(to delivery: Date?, from now: Date = Date(), calendar: Calendar = .current) -> Int? {
+        guard self != .delivered, let delivery else { return nil }
+        return calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: delivery)).day
+    }
 }
 
 public struct CostSummary: Equatable, Sendable {
@@ -73,6 +111,35 @@ public enum CostCalculator {
 }
 
 extension CostCalculator {
+    public static func actuals(items: [CostItem], summary: CostSummary) -> ActualSummary {
+        let done = items.filter(\.hasActual)
+        let diff = done.reduce(0) { $0 + ($1.actualTotal ?? $1.total) - $1.total }
+        return ActualSummary(recorded: done.count, unrecorded: items.count - done.count, difference: diff,
+                             cost: summary.totalCost + diff,
+                             profit: summary.sellingPrice - summary.tax - summary.totalCost - diff)
+    }
+
+    /// ينقل القيم الفعلية إلى البنود المعاد استيرادها بنفس الاسم.
+    public static func keepingActuals(_ fresh: [CostItem], from old: [CostItem]) -> [CostItem] {
+        var pool = old.filter(\.hasActual)
+        return fresh.map { item in
+            var item = item
+            if let i = pool.firstIndex(where: { $0.name == item.name }) {
+                let o = pool.remove(at: i)
+                item.actualQuantity = o.actualQuantity; item.actualUnitPrice = o.actualUnitPrice
+                if item.unitPrice == 0 { item.unitPrice = o.unitPrice }
+            }
+            return item
+        }
+    }
+
+    /// متوسط سعر الوحدة بعد شراء جديد.
+    public static func averagePrice(oldQuantity: Double, oldPrice: Double, added: Double, price: Double) -> Double {
+        let old = max(0, oldQuantity)
+        guard old + added > 0 else { return price }
+        return (old * oldPrice + added * price) / (old + added)
+    }
+
     /// بنود تكلفة الألواح الجديدة (البقايا لا تكلفة لها) مجمعة حسب الخامة والسماكة والسعر.
     public static func sheetItems(_ layouts: [SheetLayout]) -> [CostItem] {
         var order: [String] = []

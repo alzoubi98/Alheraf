@@ -21,6 +21,19 @@ struct CostView: View {
                         NumberField(title: "الكمية", value: $it.quantity)
                         NumberField(title: "سعر الوحدة", value: $it.unitPrice, unit: project.currency)
                         Text("الإجمالي: \(money(it.total, project.currency))").font(.footnote).foregroundStyle(.secondary)
+                        if it.hasActual {
+                            NumberField(title: "الكمية الفعلية", value: Binding(
+                                get: { it.actualQuantity ?? it.quantity }, set: { $it.wrappedValue.actualQuantity = $0 }))
+                            NumberField(title: "السعر الفعلي", value: Binding(
+                                get: { it.actualUnitPrice ?? it.unitPrice }, set: { $it.wrappedValue.actualUnitPrice = $0 }), unit: project.currency)
+                            Button("حذف القيم الفعلية", role: .destructive) {
+                                $it.wrappedValue.actualQuantity = nil; $it.wrappedValue.actualUnitPrice = nil
+                            }.font(.footnote).buttonStyle(.borderless)
+                        } else {
+                            Button("تسجيل التكلفة الفعلية") {
+                                $it.wrappedValue.actualQuantity = it.quantity; $it.wrappedValue.actualUnitPrice = it.unitPrice
+                            }.font(.footnote).buttonStyle(.borderless)
+                        }
                     }
                 }.onDelete { items.remove(atOffsets: $0) }
                 Menu {
@@ -45,11 +58,40 @@ struct CostView: View {
                 row("سعر البيع النهائي", summary.sellingPrice, bold: true)
                 row("صافي الربح المتوقع", summary.netProfit)
             }
+            if actual.recorded > 0 {
+                Section("الفعلي مقابل المتوقع") {
+                    row("فرق التكلفة (+ زيادة)", actual.difference)
+                    row("التكلفة حسب الفعلي", actual.cost, bold: true)
+                    row("الربح حسب الفعلي", actual.profit, bold: true)
+                    if actual.unrecorded > 0 {
+                        Text("\(actual.unrecorded) بند دون قيم فعلية، حُسب بالمتوقع").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Section("عملة ثانية (سعر صرف يدوي)") {
+                Picker("العملة الثانية", selection: $project.secondCurrency) {
+                    Text("بدون").tag("")
+                    ForEach(["USD", "EUR", "SAR", "AED", "TRY", "SYP", "JOD", "EGP"].filter { $0 != project.currency }, id: \.self) { Text($0).tag($0) }
+                }
+                if !project.secondCurrency.isEmpty {
+                    NumberField(title: "1 \(project.currency) =", value: $project.exchangeRate, unit: project.secondCurrency, maxFraction: 6)
+                    if project.exchangeRate > 0 {
+                        converted("إجمالي التكلفة", summary.totalCost)
+                        converted("سعر البيع النهائي", summary.sellingPrice)
+                    }
+                }
+            }
         }
         .navigationTitle("حساب التكاليف")
         .onAppear { if !loaded { items = project.costItems; loaded = true } }
         .onChange(of: items) { _, v in if loaded { project.costItems = v } }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    private var actual: ActualSummary { CostCalculator.actuals(items: items, summary: summary) }
+
+    private func converted(_ t: String, _ v: Double) -> some View {
+        HStack { Text(t); Spacer(); Text(money(v * project.exchangeRate, project.secondCurrency)).monospacedDigit() }
     }
 
     private func row(_ t: String, _ v: Double, bold: Bool = false) -> some View {
@@ -58,6 +100,8 @@ struct CostView: View {
 
     /// يضيف ألواح التقطيع والمفصلات من التصميم؛ يحل محل البنود المستوردة سابقاً (بدون تكرار).
     private func importFromProject() {
+        let previous = items
+        defer { items = CostCalculator.keepingActuals(items, from: previous) }
         items.removeAll { $0.name.hasPrefix("[تلقائي]") }
         items.append(contentsOf: CostCalculator.sheetItems(project.cutLayouts))
         if let c = project.cabinet, c.hingeCount > 0 {

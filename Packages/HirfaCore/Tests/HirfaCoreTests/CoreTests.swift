@@ -587,3 +587,28 @@ final class CarcassTests: XCTestCase {
         XCTAssertEqual(b.top.y + b.top.height, c.height)
     }
 }
+
+final class BusinessTests: XCTestCase {
+    func testActualsAndOldDataStillDecodes() throws {
+        let old = #"[{"id":"00000000-0000-0000-0000-000000000001","name":"لوح","category":"sheets","quantity":2,"unitPrice":30}]"#
+        var items = try JSONDecoder().decode([CostItem].self, from: Data(old.utf8))
+        XCTAssertFalse(items[0].hasActual)
+        items[0].actualUnitPrice = 35
+        let sum = CostCalculator.summarize(items: items, profitPercent: 50)
+        let a = CostCalculator.actuals(items: items, summary: sum)
+        XCTAssertEqual(a.difference, 10, accuracy: 0.001)
+        XCTAssertEqual(a.cost, 70, accuracy: 0.001)
+        XCTAssertEqual(a.profit, 20, accuracy: 0.001)
+        let again = CostCalculator.keepingActuals([CostItem(name: "لوح", category: .sheets, quantity: 3, unitPrice: 0)], from: items)
+        XCTAssertEqual(again[0].actualUnitPrice, 35)
+        XCTAssertEqual(again[0].unitPrice, 30)
+    }
+
+    func testAveragePriceAndDeadline() {
+        XCTAssertEqual(CostCalculator.averagePrice(oldQuantity: 10, oldPrice: 20, added: 10, price: 30), 25, accuracy: 0.001)
+        XCTAssertEqual(CostCalculator.averagePrice(oldQuantity: 0, oldPrice: 20, added: 5, price: 30), 30, accuracy: 0.001)
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        XCTAssertEqual(ProjectStatus.inProgress.daysLeft(to: now.addingTimeInterval(3 * 86_400), from: now), 3)
+        XCTAssertNil(ProjectStatus.delivered.daysLeft(to: now, from: now))
+    }
+}

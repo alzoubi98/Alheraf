@@ -25,6 +25,10 @@ struct InventoryView: View {
                     Label("مواد منخفضة: " + low.map(\.name).joined(separator: "، "), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote)
                 }
             }
+            Section {
+                NavigationLink { PurchasesView() } label: { Label("المشتريات", systemImage: "cart") }
+                NavigationLink { SuppliersView() } label: { Label("الموردون", systemImage: "person.2") }
+            }
             Section("المواد") {
                 ForEach(items) { it in
                     VStack(alignment: .leading, spacing: 4) {

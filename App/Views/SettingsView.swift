@@ -10,12 +10,17 @@ struct BackupBundle: Codable {
         var createdAt: Date, isArchived: Bool, isExecuted: Bool, profitPercent: Double
         var cabinet: Data?, kitchen: Data?, cutParts: Data?, cutLayouts: Data?, cost: Data?, drawing: Data?, requirements: Data?, images: Data?
         var cutStocks: Data?, cutCommitted: Bool?
+        var status: String?, deliveryDate: Date?, secondCurrency: String?, exchangeRate: Double?
     }
     struct O: Codable { var uid: UUID; var materialName, grain, source: String; var length, width, thickness: Double }
     struct I: Codable { var name, type, unitName, supplier, notes: String; var length, width, thickness, quantity, unitPrice, lowThreshold: Double }
     struct M: Codable { var name, colorHex, texture, supplier, grain: String; var thickness, price: Double; var isBuiltIn: Bool }
     var projects: [P]; var items: [I]; var materials: [M]
+    struct S: Codable { var name, phone, notes: String }
+    struct B: Codable { var uid: UUID; var itemName, supplierName, currency: String; var quantity, unitPrice: Double; var date: Date }
     var offcuts: [O]?     // اختياري لقراءة النسخ القديمة
+    var suppliers: [S]?
+    var purchases: [B]?
 }
 
 struct SettingsView: View {
@@ -81,18 +86,24 @@ struct SettingsView: View {
         let its = (try? ctx.fetch(FetchDescriptor<InventoryItem>())) ?? []
         let ms = (try? ctx.fetch(FetchDescriptor<MaterialRecord>())) ?? []
         let offs = (try? ctx.fetch(FetchDescriptor<OffcutRecord>())) ?? []
+        let sups = (try? ctx.fetch(FetchDescriptor<Supplier>())) ?? []
+        let buys = (try? ctx.fetch(FetchDescriptor<PurchaseRecord>())) ?? []
         return BackupBundle(
             projects: ps.map { .init(name: $0.name, kind: $0.kindRaw, client: $0.client, details: $0.details, currency: $0.currency, notes: $0.notes,
                                      createdAt: $0.createdAt, isArchived: $0.isArchived, isExecuted: $0.isExecuted, profitPercent: $0.profitPercent,
                                      cabinet: $0.cabinetData, kitchen: $0.kitchenData, cutParts: $0.cutPartsData, cutLayouts: $0.cutLayoutData,
                                      cost: $0.costData, drawing: $0.drawingData, requirements: $0.requirementsData, images: $0.imagesData,
-                                     cutStocks: $0.cutStocksData, cutCommitted: $0.cutCommitted) },
+                                     cutStocks: $0.cutStocksData, cutCommitted: $0.cutCommitted,
+                                     status: $0.statusRaw, deliveryDate: $0.deliveryDate, secondCurrency: $0.secondCurrency, exchangeRate: $0.exchangeRate) },
             items: its.map { .init(name: $0.name, type: $0.type, unitName: $0.unitName, supplier: $0.supplier, notes: $0.notes, length: $0.length, width: $0.width,
                                    thickness: $0.thickness, quantity: $0.quantity, unitPrice: $0.unitPrice, lowThreshold: $0.lowThreshold) },
             materials: ms.map { .init(name: $0.name, colorHex: $0.colorHex, texture: $0.texture, supplier: $0.supplier, grain: $0.grainRaw,
                                       thickness: $0.thickness, price: $0.price, isBuiltIn: $0.isBuiltIn) },
             offcuts: offs.map { .init(uid: $0.uid, materialName: $0.materialName, grain: $0.grainRaw, source: $0.source,
-                                      length: $0.length, width: $0.width, thickness: $0.thickness) })
+                                      length: $0.length, width: $0.width, thickness: $0.thickness) },
+            suppliers: sups.map { .init(name: $0.name, phone: $0.phone, notes: $0.notes) },
+            purchases: buys.map { .init(uid: $0.uid, itemName: $0.itemName, supplierName: $0.supplierName, currency: $0.currency,
+                                        quantity: $0.quantity, unitPrice: $0.unitPrice, date: $0.date) })
     }
 
     private func export() {
@@ -131,6 +142,8 @@ struct SettingsView: View {
                 m.cabinetData = p.cabinet; m.kitchenData = p.kitchen; m.cutPartsData = p.cutParts; m.cutLayoutData = p.cutLayouts
                 m.costData = p.cost; m.drawingData = p.drawing; m.requirementsData = p.requirements; m.imagesData = p.images
                 m.cutStocksData = p.cutStocks; m.cutCommitted = p.cutCommitted ?? false
+                m.statusRaw = p.status ?? ProjectStatus.design.rawValue; m.deliveryDate = p.deliveryDate
+                m.secondCurrency = p.secondCurrency ?? ""; m.exchangeRate = p.exchangeRate ?? 0
                 ctx.insert(m); added += 1
             }
             let items = (try? ctx.fetch(FetchDescriptor<InventoryItem>())) ?? []
@@ -148,6 +161,15 @@ struct SettingsView: View {
             for o in b.offcuts ?? [] where !offs.contains(where: { $0.uid == o.uid }) {
                 ctx.insert(OffcutRecord(uid: o.uid, materialName: o.materialName, length: o.length, width: o.width, thickness: o.thickness,
                                         grain: GrainDirection(rawValue: o.grain) ?? .none, source: o.source))
+            }
+            let sups = (try? ctx.fetch(FetchDescriptor<Supplier>())) ?? []
+            for x in b.suppliers ?? [] where !sups.contains(where: { $0.name == x.name }) {
+                ctx.insert(Supplier(name: x.name, phone: x.phone, notes: x.notes))
+            }
+            let buys = (try? ctx.fetch(FetchDescriptor<PurchaseRecord>())) ?? []
+            for x in b.purchases ?? [] where !buys.contains(where: { $0.uid == x.uid }) {
+                ctx.insert(PurchaseRecord(uid: x.uid, itemName: x.itemName, supplierName: x.supplierName,
+                                          quantity: x.quantity, unitPrice: x.unitPrice, currency: x.currency, date: x.date))
             }
             try ctx.save()
             message = "تم الاستيراد: \(added) مشروع جديد"

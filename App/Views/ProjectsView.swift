@@ -61,6 +61,17 @@ struct NewProjectView: View {
     }
 }
 
+struct DeadlineLabel: View {
+    let project: Project
+    var body: some View {
+        if let d = project.daysLeft {
+            Text(d < 0 ? "متأخر \(-d) يوم" : d == 0 ? "التسليم اليوم" : "باقي \(d) يوم للتسليم")
+                .font(.caption2)
+                .foregroundStyle(d < 0 ? .red : d <= 3 ? .orange : .secondary)
+        }
+    }
+}
+
 struct CurrencyPicker: View {
     @Binding var currency: String
     @AppStorage("customCurrencies") private var custom = ""
@@ -81,9 +92,11 @@ struct ProjectsListView: View {
     @State private var showNew = false
     @State private var showArchived = false
     @State private var search = ""
+    @State private var statusFilter: ProjectStatus?
 
     private var filtered: [Project] {
         projects.filter { $0.isArchived == showArchived }
+            .filter { statusFilter == nil || $0.status == statusFilter }
             .filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.client.localizedCaseInsensitiveContains(search) }
     }
 
@@ -92,6 +105,10 @@ struct ProjectsListView: View {
             Picker("", selection: $showArchived) {
                 Text("النشطة").tag(false); Text("الأرشيف").tag(true)
             }.pickerStyle(.segmented).listRowBackground(Color.clear)
+            Picker("الحالة", selection: $statusFilter) {
+                Text("الكل").tag(ProjectStatus?.none)
+                ForEach(ProjectStatus.allCases, id: \.self) { Text($0.arabicName).tag(ProjectStatus?.some($0)) }
+            }
 
             ForEach(filtered) { p in
                 NavigationLink { ProjectDetailView(project: p) } label: {
@@ -100,6 +117,8 @@ struct ProjectsListView: View {
                         VStack(alignment: .leading) {
                             Text(p.name).bold()
                             Text("\(p.kind.arabicName)\(p.client.isEmpty ? "" : " • \(p.client)")").font(.caption).foregroundStyle(.secondary)
+                            Text(p.status.arabicName).font(.caption2).foregroundStyle(Theme.accent)
+                            DeadlineLabel(project: p)
                         }
                     }
                 }
@@ -124,6 +143,7 @@ struct ProjectsListView: View {
     private func duplicate(_ p: Project) {
         let c = Project(name: p.name + " (نسخة)", kind: p.kind, client: p.client, details: p.details, currency: p.currency, notes: p.notes)
         c.profitPercent = p.profitPercent
+        c.secondCurrency = p.secondCurrency; c.exchangeRate = p.exchangeRate
         c.cabinetData = p.cabinetData; c.kitchenData = p.kitchenData; c.cutPartsData = p.cutPartsData
         c.cutLayoutData = p.cutLayoutData; c.costData = p.costData; c.drawingData = p.drawingData
         c.imagesData = p.imagesData; c.requirementsData = p.requirementsData; c.cutStocksData = p.cutStocksData
@@ -193,6 +213,20 @@ struct ProjectDetailView: View {
                 TextField("الوصف", text: $project.details, axis: .vertical)
                 TextField("ملاحظات", text: $project.notes, axis: .vertical)
                 Text("أُنشئ: \(project.createdAt.formatted(date: .abbreviated, time: .omitted))").font(.caption).foregroundStyle(.secondary)
+            }
+            Section("المتابعة") {
+                Picker("الحالة", selection: $project.status) {
+                    ForEach(ProjectStatus.allCases, id: \.self) { Text($0.arabicName).tag($0) }
+                }
+                Toggle("موعد تسليم", isOn: Binding(
+                    get: { project.deliveryDate != nil },
+                    set: { project.deliveryDate = $0 ? Date().addingTimeInterval(14 * 86_400) : nil; project.touch() }))
+                if project.deliveryDate != nil {
+                    DatePicker("التسليم", selection: Binding(
+                        get: { project.deliveryDate ?? Date() },
+                        set: { project.deliveryDate = $0; project.touch() }), displayedComponents: .date)
+                    DeadlineLabel(project: project)
+                }
             }
             Section("الأدوات") {
                 ForEach([Tool.cabinet, .kitchen, .manufacturing, .cutting, .drawing, .cost, .reports]) { t in

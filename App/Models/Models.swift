@@ -40,6 +40,10 @@ final class Project {
     var profitPercent: Double = 20
     var cutStocksData: Data?
     var cutCommitted: Bool = false
+    var statusRaw: String = ProjectStatus.design.rawValue
+    var deliveryDate: Date?
+    var secondCurrency: String = ""
+    var exchangeRate: Double = 0
 
     var cabinetData: Data?
     var kitchenData: Data?
@@ -59,6 +63,12 @@ final class Project {
         get { ProjectKind(rawValue: kindRaw) ?? .general }
         set { kindRaw = newValue.rawValue }
     }
+
+    var status: ProjectStatus {
+        get { ProjectStatus(rawValue: statusRaw) ?? .design }
+        set { statusRaw = newValue.rawValue }
+    }
+    var daysLeft: Int? { status.daysLeft(to: deliveryDate) }
 
     // MARK: ترميز/فك ترميز البيانات المخزنة
     private func decode<T: Decodable>(_ type: T.Type, _ data: Data?) -> T? {
@@ -156,6 +166,33 @@ final class OffcutRecord {
         StockSheet(length: length, width: width, thickness: thickness, quantity: 1, price: 0,
                    grain: GrainDirection(rawValue: grainRaw) ?? .none, label: materialName, offcutID: uid)
     }
+}
+
+@Model
+final class Supplier {
+    var name: String = ""
+    var phone: String = ""
+    var notes: String = ""
+    var createdAt: Date = Date()
+    init(name: String, phone: String = "", notes: String = "") {
+        self.name = name; self.phone = phone; self.notes = notes
+    }
+}
+
+@Model
+final class PurchaseRecord {
+    var uid: UUID = UUID()
+    var itemName: String = ""
+    var supplierName: String = ""
+    var quantity: Double = 0
+    var unitPrice: Double = 0
+    var currency: String = "USD"
+    var date: Date = Date()
+    init(uid: UUID = UUID(), itemName: String, supplierName: String, quantity: Double, unitPrice: Double, currency: String, date: Date) {
+        self.uid = uid; self.itemName = itemName; self.supplierName = supplierName; self.quantity = quantity
+        self.unitPrice = unitPrice; self.currency = currency; self.date = date
+    }
+    var total: Double { quantity * unitPrice }
 }
 
 /// سجل حركات المخزون (إضافة/صرف مع السبب).
