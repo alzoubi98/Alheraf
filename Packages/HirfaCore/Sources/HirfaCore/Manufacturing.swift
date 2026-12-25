@@ -106,7 +106,7 @@ public struct ManufacturingPlan: Equatable, Sendable {
                     for x in [endX, depth - endX] {
                         out.append(Hole(x: x, y: base + sh.y + t / 2, diameter: 7, depth: 0, kind: .assembly))
                     }
-                } else {
+                } else if sh.y >= 5 {       // الرف الملاصق للقاعدة لا يحتاج حوامل
                     for x in [37.0, depth - 37] {
                         out.append(Hole(x: x, y: base + sh.y - 2.5, diameter: 5, depth: 10, kind: .shelfPin))
                     }

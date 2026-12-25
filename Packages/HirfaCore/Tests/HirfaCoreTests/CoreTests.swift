@@ -698,7 +698,7 @@ final class StressTests: XCTestCase {
                            tally(plan.panels.map { ($0.width, $0.height, $0.thickness, $0.quantity) }), "#\(n)")
             for panel in plan.panels {
                 for h in panel.holes {
-                    XCTAssertTrue(h.x >= 0 && h.x <= panel.width && h.y >= -3 && h.y <= panel.height,
+                    XCTAssertTrue(h.x >= 0 && h.x <= panel.width && h.y >= 0 && h.y <= panel.height,
                                   "#\(n) \(panel.name) \(h.kind) (\(h.x), \(h.y)) في \(panel.width)×\(panel.height)")
                 }
             }
