@@ -361,6 +361,7 @@ final class DrawerDoorTests: XCTestCase {
         try c.setSections(count: 1, shelvesPerSection: 3)
         c.setDrawers(section: 0, count: 3)
         c.sections[0].doors = 2
+        c.sections[0].innerDrawers = false      // أدراج خارجية تحت الباب
         XCTAssertTrue(c.shelfConflicts(section: 0).isEmpty)
         XCTAssertTrue(c.validate().isEmpty, "\(c.validate())")
         let fronts = c.drawerFronts(section: 0)
