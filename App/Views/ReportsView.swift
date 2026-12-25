@@ -6,7 +6,7 @@ import Metal
 import HirfaCore
 
 enum ReportKind: String, CaseIterable, Identifiable {
-    case full, cutList, materials, costs, design, manufacturing, inventory
+    case full, cutList, materials, costs, profit, design, manufacturing, inventory
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -14,6 +14,7 @@ enum ReportKind: String, CaseIterable, Identifiable {
         case .cutList: return "تقرير قائمة القص"
         case .materials: return "تقرير المواد"
         case .costs: return "تقرير التكاليف"
+        case .profit: return "تقرير الأرباح"
         case .design: return "تقرير التصميم"
         case .manufacturing: return "تقرير التصنيع والتجميع"
         case .inventory: return "تقرير المخزون"
@@ -28,7 +29,9 @@ struct ReportsView: View {
     @State private var showShare = false
 
     var body: some View {
-        List(ReportKind.allCases) { k in
+        List {
+        Section("PDF") {
+        ForEach(ReportKind.allCases) { k in
             Button {
                 let data = PDFReport.make(kind: k, project: project, stock: stock)
                 let name = "\(k.rawValue)-\(project.name.filter { $0.isLetter || $0.isNumber }).pdf"
@@ -37,8 +40,50 @@ struct ReportsView: View {
                 shareURL = url; showShare = true
             } label: { Label(k.title, systemImage: "doc.richtext") }
         }
+        }
+        Section("CSV (لفتحها في Excel)") {
+            Button { shareCSV(partsRows, name: "parts.csv") } label: { Label("قائمة القطع", systemImage: "tablecells") }
+                .disabled(partsRows.count < 2)
+            Button { shareCSV(materialRows, name: "materials.csv") } label: { Label("المواد والتكاليف", systemImage: "tablecells") }
+                .disabled(materialRows.count < 2)
+        }
+        }
         .navigationTitle("التقارير")
         .sheet(isPresented: $showShare) { if let u = shareURL { ShareSheet(items: [u]) } }
+    }
+}
+
+extension ReportsView {
+    private var partsRows: [[String]] {
+        let u = Units.short(Units.current)
+        var rows = [["الخزانة", "القطعة", "الكمية", "الطول (\(u))", "العرض (\(u))", "السماكة (\(u))", "الخامة"]]
+        var cabinets: [Cabinet] = []
+        if project.kind == .kitchen, let k = project.kitchen { cabinets = KitchenGenerator.cabinets(k) }
+        else if let c = project.cabinet { cabinets = [c] }
+        for c in cabinets {
+            for p in c.parts() {
+                rows.append([c.name, p.name, "\(p.quantity)", Units.num(p.length), Units.num(p.width), Units.num(p.thickness), c.materialName])
+            }
+        }
+        // قطع أضيفت يدوياً في التقطيع
+        if cabinets.isEmpty {
+            for p in project.cutParts {
+                rows.append(["", p.name, "\(p.quantity)", Units.num(p.length), Units.num(p.width), p.thickness.map(Units.num) ?? "", ""])
+            }
+        }
+        return rows
+    }
+
+    private var materialRows: [[String]] {
+        let f = { (v: Double) in NumberParser.format(v, maxFractionDigits: 2) }
+        return [["البند", "الفئة", "الكمية", "السعر", "الإجمالي", "الفعلي", "العملة"]] + project.costItems.map {
+            [$0.name, $0.category.arabicName, f($0.quantity), f($0.unitPrice), f($0.total), $0.actualTotal.map(f) ?? "", project.currency]
+        }
+    }
+
+    private func shareCSV(_ rows: [[String]], name: String) {
+        guard let url = DrawingExport.file(Data(CSV.make(rows).utf8), name: name) else { return }
+        shareURL = url; showShare = true
     }
 }
 
@@ -127,6 +172,7 @@ enum PDFReport {
             case .cutList: cut(w, p)
             case .materials: materials(w, p)
             case .costs: costs(w, p)
+            case .profit: profit(w, p)
             case .design: design(w, p)
             case .manufacturing: manufacturing(w, p)
             case .inventory: inventory(w, stock)
@@ -221,6 +267,20 @@ enum PDFReport {
         if s.tax > 0 { w.para("الضريبة: \(n(s.tax)) \(c)") }
         w.para("السعر النهائي: \(n(s.sellingPrice)) \(c)", size: 14, bold: true)
         w.gap()
+    }
+
+    private static func profit(_ w: Writer, _ p: Project) {
+        let items = p.costItems
+        if items.isEmpty { w.para("لا توجد بنود تكلفة.", color: .gray); return }
+        let s = CostCalculator.summarize(items: items, profitPercent: p.profitPercent, taxPercent: Prefs.taxPercent)
+        let a = CostCalculator.actuals(items: items, summary: s)
+        let c = p.currency
+        w.row(["", "المتوقع", "حسب الفعلي"], widths: [0.4, 0.3, 0.3], bold: true)
+        w.row(["التكلفة", "\(n(s.totalCost)) \(c)", "\(n(a.cost)) \(c)"], widths: [0.4, 0.3, 0.3])
+        w.row(["الربح", "\(n(s.profit)) \(c)", "\(n(a.profit)) \(c)"], widths: [0.4, 0.3, 0.3])
+        w.gap()
+        w.para("سعر البيع: \(n(s.sellingPrice)) \(c)", bold: true)
+        w.para("بنود سُجلت قيمها الفعلية: \(a.recorded) من \(items.count)", size: 10, color: .gray)
     }
 
     private static func inventory(_ w: Writer, _ stock: [InventoryItem]) {

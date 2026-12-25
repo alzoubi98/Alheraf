@@ -11,6 +11,7 @@ struct BackupBundle: Codable {
         var cabinet: Data?, kitchen: Data?, cutParts: Data?, cutLayouts: Data?, cost: Data?, drawing: Data?, requirements: Data?, images: Data?
         var cutStocks: Data?, cutCommitted: Bool?
         var status: String?, deliveryDate: Date?, secondCurrency: String?, exchangeRate: Double?
+        var calcs: Data?
     }
     struct O: Codable { var uid: UUID; var materialName, grain, source: String; var length, width, thickness: Double }
     struct I: Codable { var name, type, unitName, supplier, notes: String; var length, width, thickness, quantity, unitPrice, lowThreshold: Double }
@@ -94,7 +95,7 @@ struct SettingsView: View {
                                      cabinet: $0.cabinetData, kitchen: $0.kitchenData, cutParts: $0.cutPartsData, cutLayouts: $0.cutLayoutData,
                                      cost: $0.costData, drawing: $0.drawingData, requirements: $0.requirementsData, images: $0.imagesData,
                                      cutStocks: $0.cutStocksData, cutCommitted: $0.cutCommitted,
-                                     status: $0.statusRaw, deliveryDate: $0.deliveryDate, secondCurrency: $0.secondCurrency, exchangeRate: $0.exchangeRate) },
+                                     status: $0.statusRaw, deliveryDate: $0.deliveryDate, secondCurrency: $0.secondCurrency, exchangeRate: $0.exchangeRate, calcs: $0.calcsData) },
             items: its.map { .init(name: $0.name, type: $0.type, unitName: $0.unitName, supplier: $0.supplier, notes: $0.notes, length: $0.length, width: $0.width,
                                    thickness: $0.thickness, quantity: $0.quantity, unitPrice: $0.unitPrice, lowThreshold: $0.lowThreshold) },
             materials: ms.map { .init(name: $0.name, colorHex: $0.colorHex, texture: $0.texture, supplier: $0.supplier, grain: $0.grainRaw,
@@ -143,6 +144,7 @@ struct SettingsView: View {
                 m.costData = p.cost; m.drawingData = p.drawing; m.requirementsData = p.requirements; m.imagesData = p.images
                 m.cutStocksData = p.cutStocks; m.cutCommitted = p.cutCommitted ?? false
                 m.statusRaw = p.status ?? ProjectStatus.design.rawValue; m.deliveryDate = p.deliveryDate
+                m.calcsData = p.calcs
                 m.secondCurrency = p.secondCurrency ?? ""; m.exchangeRate = p.exchangeRate ?? 0
                 ctx.insert(m); added += 1
             }

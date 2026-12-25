@@ -44,6 +44,7 @@ final class Project {
     var deliveryDate: Date?
     var secondCurrency: String = ""
     var exchangeRate: Double = 0
+    var calcsData: Data?
 
     var cabinetData: Data?
     var kitchenData: Data?
@@ -67,6 +68,10 @@ final class Project {
     var status: ProjectStatus {
         get { ProjectStatus(rawValue: statusRaw) ?? .design }
         set { statusRaw = newValue.rawValue }
+    }
+    var savedCalcs: [SavedCalc] {
+        get { decode([SavedCalc].self, calcsData) ?? [] }
+        set { calcsData = encode(newValue); touch() }
     }
     var daysLeft: Int? { status.daysLeft(to: deliveryDate) }
 

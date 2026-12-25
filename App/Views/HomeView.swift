@@ -3,11 +3,12 @@ import SwiftData
 import HirfaCore
 
 enum Tool: String, Hashable, CaseIterable, Identifiable {
-    case calculator, drawerCalc, doorCalc, cutting, cabinet, kitchen, manufacturing, drawing, cost, inventory, reports, materials, settings
+    case calculator, shopCalc, drawerCalc, doorCalc, cutting, cabinet, kitchen, manufacturing, drawing, cost, inventory, reports, materials, settings
     var id: String { rawValue }
     var title: String {
         switch self {
         case .calculator: return "حاسبة النجارة"
+        case .shopCalc: return "حاسبات الورشة"
         case .drawerCalc: return "حاسبة الأدراج"
         case .doorCalc: return "الأبواب والمفصلات"
         case .manufacturing: return "تعليمات التصنيع"
@@ -25,6 +26,7 @@ enum Tool: String, Hashable, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .calculator: return "plusminus.circle"
+        case .shopCalc: return "ruler"
         case .drawerCalc: return "tray.2"
         case .doorCalc: return "door.left.hand.closed"
         case .manufacturing: return "wrench.and.screwdriver"
@@ -60,6 +62,7 @@ struct ToolDestination: View {
     var body: some View {
         switch tool {
         case .calculator: CalculatorView()
+        case .shopCalc: ShopCalcView()
         case .drawerCalc: DrawerCalcView()
         case .doorCalc: DoorCalcView()
         case .inventory: InventoryView()

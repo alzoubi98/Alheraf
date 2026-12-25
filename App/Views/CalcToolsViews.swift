@@ -51,6 +51,10 @@ struct DrawerCalcView: View {
                 ResultRow(title: "العرض الخارجي", value: mm(d.boxWidth))
                 ResultRow(title: "ارتفاع الجوانب", value: mm(d.boxHeight))
                 ResultRow(title: "طول السكة القياسي", value: mm(d.slideLength))
+                SaveCalcButton(title: "صندوق درج", lines: [
+                    "العرض الخارجي: \(mm(d.boxWidth))", "ارتفاع الجوانب: \(mm(d.boxHeight))", "طول السكة: \(mm(d.slideLength))",
+                    "جانبان: \(mm(d.sideLength)) × \(mm(d.boxHeight))", "أمام وخلف: \(mm(d.frontBackLength)) × \(mm(d.boxHeight))",
+                    "قاع: \(mm(d.bottomWidth)) × \(mm(d.bottomLength))"])
             }
             Section("قائمة القص للدرج الواحد") {
                 ResultRow(title: "جانبان", value: "\(mm(d.sideLength)) × \(mm(d.boxHeight))")
@@ -100,6 +104,9 @@ struct DoorCalcView: View {
                 ResultRow(title: "الوزن التقديري (MDF)", value: "\(NumberParser.format(d.weightKg, maxFractionDigits: 1)) كغ")
                 ResultRow(title: "المفصلات لكل باب", value: "\(d.hingesPerDoor)")
                 ResultRow(title: "مجموع المفصلات", value: "\(d.hingesPerDoor * d.doors)")
+                SaveCalcButton(title: "أبواب ومفصلات", lines: [
+                    "الباب: \(mm(d.doorWidth)) × \(mm(d.doorHeight)) — العدد \(d.doors)", "المفصلات لكل باب: \(d.hingesPerDoor)",
+                    "المواقع من الأسفل: \(d.hingePositions.map(mm).joined(separator: "، "))"])
             }
             Section("مواقع المفصلات من أسفل الباب") {
                 ForEach(Array(d.hingePositions.enumerated()), id: \.offset) { i, y in

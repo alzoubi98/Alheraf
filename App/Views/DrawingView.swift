@@ -19,6 +19,8 @@ struct DrawingView: View {
     @State private var loaded = false
     @State private var dragMoved: Double = 0
     @State private var dragBase: [DrawingShape]?
+    @State private var vertex: Int?
+    @State private var share: SharedFile?
 
     private let grid = 50.0
 
@@ -30,6 +32,18 @@ struct DrawingView: View {
         }
         .navigationTitle("الرسم الهندسي")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                NavigationLink { ProjectionsView(project: project) } label: { Image(systemName: "cube") }
+                    .accessibilityLabel("مساقط من التصميم")
+                Button {
+                    share = DrawingExport.file(DrawingExport.shapesPDF(shapes, title: project.name), name: "drawing.pdf").map(SharedFile.init)
+                } label: { Image(systemName: "square.and.arrow.up") }
+                    .disabled(shapes.isEmpty)
+                    .accessibilityLabel("تصدير PDF")
+            }
+        }
+        .sheet(item: $share) { ShareSheet(items: [$0.url]) }
         .onAppear { if !loaded { shapes = project.drawing; loaded = true } }
     }
 
@@ -73,6 +87,11 @@ struct DrawingView: View {
                     ctx.stroke(gp, with: .color(.gray.opacity(0.18)), lineWidth: 0.5)
                 }
                 for s in shapes { draw(s, ctx: &ctx, color: s.id == selected ? Theme.accent : .primary) }
+                if tool == .select, let s = shapes.first(where: { $0.id == selected }) {
+                    for p in s.points.map(toScreen) {
+                        ctx.fill(Path(ellipseIn: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12)), with: .color(Theme.accent))
+                    }
+                }
                 if !draft.isEmpty { drawDraft(&ctx) }
             }
             .background(Color(.systemBackground))
@@ -144,13 +163,26 @@ struct DrawingView: View {
             if dragStartWorld == nil {
                 dragStartScreen = v.startLocation
                 dragStartWorld = toWorld(v.startLocation)
-                if let hit = hitTest(v.startLocation) { selected = hit.id; dragBase = shapes; panning = false }
+                // سحب نقطة من الشكل المحدد يعدّلها وحدها
+                vertex = nil
+                if let sel = selected, let s = shapes.first(where: { $0.id == sel }) {
+                    vertex = s.points.indices.first { i in
+                        let q = toScreen(s.points[i])
+                        return hypot(q.x - v.startLocation.x, q.y - v.startLocation.y) < 18
+                    }
+                }
+                if vertex != nil { dragBase = shapes; panning = false }
+                else if let hit = hitTest(v.startLocation) { selected = hit.id; dragBase = shapes; panning = false }
                 else { selected = nil; panning = true; panStart = pan }
             }
             if panning { pan = CGSize(width: panStart.width + v.translation.width, height: panStart.height + v.translation.height) }
             else if let base = dragBase, let sel = selected, let i = shapes.firstIndex(where: { $0.id == sel }), let bi = base.firstIndex(where: { $0.id == sel }) {
                 let dx = snapped(Double(v.translation.width) / zoom), dy = snapped(Double(v.translation.height) / zoom)
-                shapes[i].points = base[bi].points.map { DrawingPoint(x: $0.x + dx, y: $0.y + dy) }
+                if let k = vertex, base[bi].points.indices.contains(k) {
+                    shapes[i].points[k] = toWorld(v.location)
+                } else {
+                    shapes[i].points = base[bi].points.map { DrawingPoint(x: $0.x + dx, y: $0.y + dy) }
+                }
             }
         case .line, .rect, .square, .circle, .dim:
             if dragStartWorld == nil { dragStartWorld = toWorld(v.startLocation) }

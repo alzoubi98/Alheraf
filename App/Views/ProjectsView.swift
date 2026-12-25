@@ -143,7 +143,7 @@ struct ProjectsListView: View {
     private func duplicate(_ p: Project) {
         let c = Project(name: p.name + " (نسخة)", kind: p.kind, client: p.client, details: p.details, currency: p.currency, notes: p.notes)
         c.profitPercent = p.profitPercent
-        c.secondCurrency = p.secondCurrency; c.exchangeRate = p.exchangeRate
+        c.calcsData = p.calcsData; c.secondCurrency = p.secondCurrency; c.exchangeRate = p.exchangeRate
         c.cabinetData = p.cabinetData; c.kitchenData = p.kitchenData; c.cutPartsData = p.cutPartsData
         c.cutLayoutData = p.cutLayoutData; c.costData = p.costData; c.drawingData = p.drawingData
         c.imagesData = p.imagesData; c.requirementsData = p.requirementsData; c.cutStocksData = p.cutStocksData
@@ -231,6 +231,16 @@ struct ProjectDetailView: View {
             Section("الأدوات") {
                 ForEach([Tool.cabinet, .kitchen, .manufacturing, .cutting, .drawing, .cost, .reports]) { t in
                     NavigationLink { ProjectToolView(tool: t, project: project) } label: { Label(t.title, systemImage: t.icon) }
+                }
+            }
+            if !project.savedCalcs.isEmpty {
+                Section("نتائج الحاسبات المحفوظة") {
+                    ForEach(project.savedCalcs) { c in
+                        DisclosureGroup("\(c.title) — \(c.date.formatted(date: .abbreviated, time: .omitted))") {
+                            ForEach(Array(c.lines.enumerated()), id: \.offset) { _, l in Text(l).font(.footnote) }
+                        }
+                    }
+                    .onDelete { var all = project.savedCalcs; all.remove(atOffsets: $0); project.savedCalcs = all }
                 }
             }
             Section("الصور") {

@@ -612,3 +612,39 @@ final class BusinessTests: XCTestCase {
         XCTAssertNil(ProjectStatus.delivered.daysLeft(to: now, from: now))
     }
 }
+
+final class ShopMathTests: XCTestCase {
+    func testCalculators() {
+        XCTAssertEqual(ShopMath.banding(length: 600, width: 400, quantity: 2, longEdges: 1, shortEdges: 2, allowance: 0), 2800)
+        XCTAssertEqual(ShopMath.volumeM3(length: 1000, width: 500, thickness: 20, quantity: 2), 0.02, accuracy: 1e-9)
+        XCTAssertEqual(ShopMath.polygon(sides: 4, outerDiameter: 100)?.miter, 45)
+        XCTAssertEqual(ShopMath.miter(forCorner: 90), 45)
+        XCTAssertEqual(ShopMath.slope(rise: 3, run: 4).diagonal, 5, accuracy: 1e-9)
+        let j = ShopMath.joints(thickness: 18, width: 300)!
+        XCTAssertEqual(j.dowelDiameter, 8)
+        XCTAssertEqual(j.dowelPositions.first, 30)
+        XCTAssertEqual(j.dowelPositions.last!, 270, accuracy: 1e-9)
+        XCTAssertEqual(ShopMath.sheetsNeeded(partsArea: 100, sheetArea: 100, wastePercent: 0), 1)
+        XCTAssertEqual(ShopMath.sheetsNeeded(partsArea: 100, sheetArea: 100, wastePercent: 10), 2)
+        XCTAssertEqual(ShopMath.pieceCost(area: 50, sheetArea: 100, sheetPrice: 40, wastePercent: 0,
+                                          bandingLength: 2000, bandingPricePerMeter: 1, hardware: 3, labor: 5), 30, accuracy: 1e-9)
+    }
+
+    func testCSVEscaping() {
+        let s = CSV.make([["a,b", "x\"y", "=1+1", "-5"]])
+        XCTAssertEqual(s, "\u{FEFF}\"a,b\",\"x\"\"y\",'=1+1,-5\r\n")
+    }
+
+    func testProjectionsStayInside() {
+        let c = Cabinet()
+        for v in ProjectionView.allCases {
+            let p = c.projection(v)
+            XCTAssertFalse(p.rects.isEmpty)
+            for r in p.rects {
+                XCTAssertGreaterThanOrEqual(r.x, -0.01); XCTAssertGreaterThanOrEqual(r.y, -0.01)
+                XCTAssertLessThanOrEqual(r.x + r.width, p.width + 0.01)
+                XCTAssertLessThanOrEqual(r.y + r.height, p.height + 0.01)
+            }
+        }
+    }
+}
