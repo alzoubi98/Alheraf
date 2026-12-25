@@ -124,24 +124,27 @@ enum SceneBuilder {
         func drawers(section si: Int) {
             guard let spec = c.drawerBox(section: si) else { return }
             let slot = c.drawerSlotHeight(section: si)
-            let x = c.sectionX(si) + spec.sideClearance
+            let x = c.drawerOpening(section: si).x + spec.sideClearance
+            // واجهة الصندوق: مقدمة الهيكل، أو متراجعة خلف الباب
+            let boxFront = D - c.drawerFrontOffset(section: si)
+            let inner = c.isInner(section: si)
             let bt = spec.boxThickness
             for (k, f) in c.drawerFronts(section: si).enumerated() {
                 let name = "drawer:\(si):\(k)"
                 let group = SCNNode(); group.name = name
                 let y = t + Double(k) * slot + 15
-                let z0 = D - spec.slideLength
+                let z0 = boxFront - spec.slideLength
                 let wood = color.shaded(1.15)
                 add(group, name, bt, spec.boxHeight, spec.slideLength, pos(x, y + c.backThickness, z0), wood)
                 add(group, name, bt, spec.boxHeight, spec.slideLength, pos(x + spec.boxWidth - bt, y + c.backThickness, z0), wood)
                 add(group, name, spec.frontBackLength, spec.boxHeight, bt, pos(x + bt, y + c.backThickness, z0), wood)
-                add(group, name, spec.frontBackLength, spec.boxHeight, bt, pos(x + bt, y + c.backThickness, D - bt), wood)
+                add(group, name, spec.frontBackLength, spec.boxHeight, bt, pos(x + bt, y + c.backThickness, boxFront - bt), wood)
                 add(group, name, spec.bottomWidth, c.backThickness, spec.bottomLength, pos(x, y, z0), color.shaded(0.8))
                 let faceColor = o.mode == .interior ? front.withAlphaComponent(0.3) : front
-                add(group, name, f.width, f.height, t, pos(f.x, f.y, D + 1), faceColor)
+                add(group, name, f.width, f.height, t, pos(f.x, f.y, inner ? boxFront : D + 1), faceColor)
                 if c.handleStyle != .none {
                     let gw = c.handleStyle == .knob ? 28 : min(c.handlePitch + 30, f.width * 0.8)
-                    add(group, name, gw, c.handleStyle == .knob ? 28 : 12, 22, pos(f.x + (f.width - gw) / 2, f.y + f.height / 2 - 6, D + t + 1), UIColor.darkGray)
+                    add(group, name, gw, c.handleStyle == .knob ? 28 : 12, 22, pos(f.x + (f.width - gw) / 2, f.y + f.height / 2 - 6, inner ? boxFront + t : D + t + 1), UIColor.darkGray)
                 }
                 let pulled = o.mode == .open ? spec.slideLength * 0.7 : 0
                 group.position = SCNVector3(0, 0, Float((pulled + e * 1.6) / 1000))
@@ -172,6 +175,18 @@ enum SceneBuilder {
 
         for (si, s) in c.sections.enumerated() {
             let x = c.sectionX(si)
+            // رف التغطية والحشوات للأدراج الداخلية
+            if let y = c.coverShelfY(section: si) {
+                if visible("shelves") {
+                    add(root, "cover:\(si)", s.width, t, bodyDepth, pos(x, t + y, zBody + e * 0.6), color.shaded(1.08))
+                }
+                if visible("drawers") {
+                    let sp = c.spacers(section: si)
+                    let w = c.shelfDepth - c.drawerFrontOffset(section: si)
+                    if sp.left { add(root, "spacer:\(si):L", t, y, w, pos(x, t, zBody + e), color.shaded(0.8)) }
+                    if sp.right { add(root, "spacer:\(si):R", t, y, w, pos(x + s.width - t, t, zBody + e), color.shaded(0.8)) }
+                }
+            }
             let conflicts = c.shelfConflicts(section: si)
             if visible("shelves") {
                 for sh in s.shelves {
@@ -204,7 +219,7 @@ enum SceneBuilder {
                 dim(s.width, x, -fs - e * 0.5, zf, size: fs * 0.8)
                 if o.mode == .exterior { continue }
                 // الفراغات الصافية بين الرفوف
-                var bottom = c.drawerZoneHeight(section: si)
+                var bottom = c.drawerReservedHeight(section: si)
                 for y in s.shelves.map(\.y).sorted() + [c.innerHeight] {
                     if y - bottom > fs { dim(y - bottom, x, t + (bottom + y) / 2, D, size: fs * 0.65) }
                     bottom = y + t

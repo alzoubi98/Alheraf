@@ -671,7 +671,8 @@ final class StressTests: XCTestCase {
         for i in c.sections.indices {
             guard c.sections[i].width >= 150 else { return nil }
             if Bool.random(using: &r) { c.setDrawers(section: i, count: Int.random(in: 1...3, using: &r)) }
-            c.sections[i].doors = Int.random(in: 0...2, using: &r)
+            c.setDoors(section: i, count: Int.random(in: 0...2, using: &r))
+            if Int.random(in: 0...3, using: &r) == 0 { c.setInnerDrawers(section: i, false) }
         }
         return c
     }
@@ -755,5 +756,46 @@ final class StressTests: XCTestCase {
         d.units = [KitchenUnit(type: .base, wall: 0, offset: 600, width: 600, height: 870, depth: 600, isUpper: false, name: "و")]
         XCTAssertFalse(KitchenGenerator.resize(unit: d.units[0].id, width: 700, in: &d))
         XCTAssertTrue(KitchenGenerator.resize(unit: d.units[0].id, width: 500, in: &d))
+    }
+}
+
+final class InnerDrawerTests: XCTestCase {
+    func testDoorCoversDrawersAndShelfSitsAbove() throws {
+        var c = Cabinet(name: "د", kind: .custom, height: 2000, width: 600, depth: 560)
+        try c.setSections(count: 1, shelvesPerSection: 2)
+        c.setDoors(section: 0, count: 1)
+        c.setDrawers(section: 0, count: 2)
+        XCTAssertTrue(c.isInner(section: 0))
+        // فتحتان بارتفاع 200 + خلوص 3
+        XCTAssertEqual(c.coverShelfY(section: 0)!, 403, accuracy: 0.001)
+        let door = c.doorLayouts(section: 0)[0]
+        XCTAssertEqual(door.y, 2)
+        XCTAssertEqual(door.height, 1996, accuracy: 0.001)
+        // عرض الفتحة = الداخلي ناقص حشوة واحدة
+        XCTAssertEqual(c.drawerOpening(section: 0).width, c.sections[0].width - 18, accuracy: 0.001)
+        for f in c.drawerFronts(section: 0) {
+            XCTAssertLessThanOrEqual(f.y + f.height, c.thickness + 400 + 0.001)
+            XCTAssertLessThan(f.width, c.drawerOpening(section: 0).width)
+        }
+        XCTAssertTrue(c.validate().isEmpty)
+        XCTAssertTrue(c.sections[0].shelves.allSatisfy { $0.y >= 421 })
+        let parts = c.parts()
+        XCTAssertEqual(parts.first { $0.name.hasPrefix("رف تغطية") }?.length, c.sections[0].width)
+        XCTAssertEqual(parts.first { $0.name.hasPrefix("حشوة") }?.width, 403)
+        // المفصلات لا تقع على رف التغطية
+        for y in c.hingePositions(section: 0, door: door) {
+            let onCabinet = door.y + y
+            XCTAssertTrue(onCabinet < 18 + 403 - 30 || onCabinet > 18 + 403 + 18 + 30)
+        }
+    }
+
+    func testExternalChoiceKeepsDoorAboveDrawers() throws {
+        var c = Cabinet()
+        try c.setSections(count: 1, shelvesPerSection: 0)
+        c.setDoors(section: 0, count: 1)
+        c.setDrawers(section: 0, count: 2)
+        c.setInnerDrawers(section: 0, false)
+        XCTAssertNil(c.coverShelfY(section: 0))
+        XCTAssertGreaterThan(c.doorLayouts(section: 0)[0].y, 400)
     }
 }

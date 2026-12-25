@@ -112,12 +112,20 @@ public struct ManufacturingPlan: Equatable, Sendable {
                     }
                 }
             }
-            if let box = c.drawerBox(section: si) {
+            if let y = c.coverShelfY(section: si) {
+                for x in [endX, depth - endX] {
+                    out.append(Hole(x: x, y: base + y + t / 2, diameter: 7, depth: 0, kind: .assembly))
+                }
+            }
+            // على جهة الحشوة تثبت السكة على الحشوة لا على الجانب
+            let sp = c.spacers(section: si)
+            if let box = c.drawerBox(section: si), !(leftSide ? sp.left : sp.right) {
+                let offset = c.drawerFrontOffset(section: si)
                 let slot = c.drawerSlotHeight(section: si)
                 for k in 0..<s.drawers {
                     // محور السكة عند منتصف ارتفاع صندوق الدرج
                     let y = base + Double(k) * slot + 15 + (box.boxHeight + c.backThickness) / 2
-                    for x in [37.0, min(box.slideLength - 35, depth - 10)] {
+                    for x in [offset + 37, min(offset + box.slideLength - 35, depth - 10)] {
                         out.append(Hole(x: x, y: y, diameter: 4, depth: 12, kind: .slide))
                     }
                 }
@@ -125,10 +133,9 @@ public struct ManufacturingPlan: Equatable, Sendable {
             if hingedHere {
                 let doors = c.doorLayouts(section: si)
                 if let door = leftSide ? doors.first : doors.last, leftSide ? door.hingeLeft : !door.hingeLeft {
-                    let n = c.hinges(forDoorHeight: door.height, width: door.width)
                     // تحويل من إحداثيات الخزانة إلى إحداثيات اللوح
                     let origin = c.thickness - base
-                    for p in DoorCalculator.hingePositions(height: door.height, count: n) {
+                    for p in c.hingePositions(section: si, door: door) {
                         for dy in [-16.0, 16.0] {
                             out.append(Hole(x: DoorCalculator.plateFromFront, y: min(max(door.y + p + dy - origin, 8), c.sideHeight - 8), diameter: 5, depth: 12, kind: .hingePlate))
                         }
@@ -203,9 +210,8 @@ public struct ManufacturingPlan: Equatable, Sendable {
 
         for (i, s) in c.sections.enumerated() {
             for (k, d) in c.doorLayouts(section: i).enumerated() {
-                let n = c.hinges(forDoorHeight: d.height, width: d.width)
                 let x = d.hingeLeft ? DoorCalculator.cupCenterFromEdge : d.width - DoorCalculator.cupCenterFromEdge
-                let cups = DoorCalculator.hingePositions(height: d.height, count: n).map {
+                let cups = c.hingePositions(section: i, door: d).map {
                     Hole(x: x, y: $0, diameter: DoorCalculator.cupDiameter, depth: DoorCalculator.cupDepth, kind: .hingeCup)
                 }
                 let grip = handleHoles(cx: d.hingeLeft ? d.width - 40 : 40, cy: d.height / 2, h: d.height, w: d.width, vertical: true)
@@ -213,7 +219,31 @@ public struct ManufacturingPlan: Equatable, Sendable {
                     notes: ["الرسم يظهر الوجه الخلفي معكوساً أفقياً عند التنفيذ من الخلف", d.hingeLeft ? "المفصلات يساراً" : "المفصلات يميناً"])
             }
             let fronts = c.drawerFronts(section: i)
-            for (k, f) in fronts.prefix(2).enumerated() {
+            if let y = c.coverShelfY(section: i) {
+                add("رف تغطية الدرج قسم \(i + 1)", s.width, depth, t, banding: [.bottom],
+                    notes: ["أسفل الرف على ارتفاع \(NumberParser.format(y)) مم من سطح القاعدة، ويثبت ببراغي من الجانبين"])
+                let sp = c.spacers(section: i)
+                let w = depth - c.drawerFrontOffset(section: i)
+                for (on, side) in [(sp.left, "يسار"), (sp.right, "يمين")] where on {
+                    var holes: [Hole] = []
+                    for x in [20, w - 20] { for hy in [20, y - 20] { holes.append(Hole(x: x, y: hy, diameter: 4, depth: 0, kind: .assembly)) } }
+                    if let box = c.drawerBox(section: i) {
+                        let slot = c.drawerSlotHeight(section: i)
+                        for k in 0..<s.drawers {
+                            let cy = Double(k) * slot + 15 + (box.boxHeight + c.backThickness) / 2
+                            for x in [37.0, box.slideLength - 35] { holes.append(Hole(x: x, y: cy, diameter: 4, depth: 12, kind: .slide)) }
+                        }
+                    }
+                    add("حشوة درج قسم \(i + 1) — \(side)", w, y, t, holes: holes,
+                        notes: ["حافتها الأمامية على بعد \(NumberParser.format(c.drawerFrontOffset(section: i))) مم من مقدمة الجانب"])
+                }
+                if let f = fronts.first {
+                    add("واجهة درج داخلي قسم \(i + 1)", f.width, f.height, t, qty: fronts.count,
+                        holes: handleHoles(cx: f.width / 2, cy: f.height / 2, h: f.height, w: f.width, vertical: false), banding: .all,
+                        notes: ["تثبت على صندوق الدرج خلف الباب"])
+                }
+            }
+            for (k, f) in (c.isInner(section: i) ? [] : Array(fronts.prefix(2))).enumerated() {
                 add(k == 0 ? "واجهة درج سفلي قسم \(i + 1)" : "واجهة درج قسم \(i + 1)", f.width, f.height, t,
                     qty: k == 0 ? 1 : fronts.count - 1,
                     holes: handleHoles(cx: f.width / 2, cy: f.height / 2, h: f.height, w: f.width, vertical: false), banding: .all, notes: ["تثبت على صندوق الدرج من الداخل ببراغي"])
@@ -248,6 +278,9 @@ public struct ManufacturingPlan: Equatable, Sendable {
         asm.append("وضع السقف فوق الجانبين وتثبيته ببراغي من الأعلى")
         if c.hasBack { asm.append("ضبط الزوايا بقياس القطرين ثم تثبيت الظهر") }
         if c.sections.contains(where: { !$0.shelves.isEmpty }) { asm.append("وضع حوامل الرفوف ثم الرفوف") }
+        if c.sections.indices.contains(where: { c.isInner(section: $0) }) {
+            asm.append("تثبيت حشوات الأدراج على الجانبين ثم رف التغطية فوق الأدراج مباشرة")
+        }
         if c.drawerCount > 0 { asm.append("إدخال صناديق الأدراج ثم ضبط الواجهات بخلوص 3 مم من الأسفل إلى الأعلى") }
         if c.doorCount > 0 { asm.append("تعليق الأبواب وضبط المفصلات") }
         asm.append("تثبيت الخزانة على الجدار إن كانت عالية، ثم تركيب المقابض")

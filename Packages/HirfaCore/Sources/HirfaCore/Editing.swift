@@ -38,7 +38,7 @@ extension Cabinet {
     @discardableResult
     public mutating func addShelf(section i: Int) -> UUID? {
         guard sections.indices.contains(i) else { return nil }
-        var bottom = drawerZoneHeight(section: i)
+        var bottom = drawerReservedHeight(section: i)
         var best: (start: Double, size: Double) = (0, 0)
         for y in sections[i].shelves.map(\.y).sorted() + [innerHeight] {
             if y - bottom > best.size { best = (bottom, y - bottom) }

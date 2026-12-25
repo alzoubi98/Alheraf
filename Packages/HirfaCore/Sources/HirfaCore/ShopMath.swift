@@ -112,6 +112,7 @@ extension Cabinet {
             for (i, s) in sections.enumerated() {
                 if i < sections.count - 1 { add(sectionX(i) + s.width, t, t, innerHeight) }
                 for sh in s.shelves { add(sectionX(i), t + sh.y, s.width, t) }
+                if let y = coverShelfY(section: i) { add(sectionX(i), t + y, s.width, t) }
                 guard fronts else { continue }
                 for f in drawerFronts(section: i) { add(f.x, f.y, f.width, f.height, dashed: true) }
                 for d in doorLayouts(section: i) { add(d.x, d.y, d.width, d.height, dashed: true) }

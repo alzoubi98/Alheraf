@@ -141,6 +141,7 @@ struct CabinetEditorView: View {
                     cabinet.setDrawerHeight(section: si, to: v)
                 }), unit: "mm")
             IntField(title: "عدد الأدراج", value: drawerCount(si), range: 0...8)
+            innerDrawerControls(si)
             if let box = cabinet.drawerBox(section: si) {
                 info("الصندوق (عرض × ارتفاع × عمق)", "\(fmt(box.boxWidth)) × \(fmt(box.boxHeight)) × \(fmt(box.slideLength))")
                 info("طول السكة", Units.text(box.slideLength))
@@ -158,7 +159,22 @@ struct CabinetEditorView: View {
                 info("الباب (عرض × ارتفاع × سماكة)", "\(fmt(d.width)) × \(fmt(d.height)) × \(fmt(cabinet.thickness))")
                 info("المفصلات لكل باب", "\(cabinet.hinges(forDoorHeight: d.height, width: d.width))")
             }
-            Button("حذف الأبواب", role: .destructive) { cabinet.sections[si].doors = 0; options.selected = nil }
+            Button("حذف الأبواب", role: .destructive) { cabinet.setDoors(section: si, count: 0); options.selected = nil }
+        }
+    }
+
+    @ViewBuilder private func innerDrawerControls(_ si: Int) -> some View {
+        if let s = cabinet.sections[safe: si], s.drawers > 0 {
+            if s.doors > 0 {
+                Toggle("الأدراج داخلية خلف الباب", isOn: Binding(
+                    get: { cabinet.isInner(section: si) },
+                    set: { cabinet.setInnerDrawers(section: si, $0) }))
+                if let y = cabinet.coverShelfY(section: si) {
+                    info("أسفل رف التغطية من سطح القاعدة", Units.text(y))
+                }
+            } else {
+                Text("أضف باباً لهذا القسم ليغطي الأدراج").font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -247,6 +263,7 @@ struct CabinetEditorView: View {
                     IntField(title: "الأبواب", value: doorCount(i), range: 0...2)
                     doorSideControls(i)
                     IntField(title: "الأدراج", value: drawerCount(i), range: 0...8)
+                    innerDrawerControls(i)
                     NumberField(title: "عرض القسم", value: sectionWidth(i), unit: "mm")
                 }
             }
@@ -307,7 +324,7 @@ struct CabinetEditorView: View {
     }
     private func doorCount(_ i: Int) -> Binding<Int> {
         Binding(get: { cabinet.sections[safe: i]?.doors ?? 0 },
-                set: { if cabinet.sections.indices.contains(i) { cabinet.sections[i].doors = $0 } })
+                set: { cabinet.setDoors(section: i, count: $0) })
     }
     private func sectionWidth(_ i: Int) -> Binding<Double> {
         Binding(get: { cabinet.sections[safe: i]?.width ?? 0 }, set: { _ = cabinet.setSectionWidth(i, to: $0) })
@@ -371,6 +388,8 @@ struct CabinetEditorView: View {
             try c.setSections(count: n, shelvesPerSection: shelfCount)
             for i in c.sections.indices where i < old.count {
                 c.sections[i].doors = old[i].doors
+                c.sections[i].hingeRight = old[i].hingeRight
+                c.sections[i].innerDrawers = old[i].innerDrawers
                 c.sections[i].drawerHeight = old[i].drawerHeight
                 c.setDrawers(section: i, count: old[i].drawers)
             }

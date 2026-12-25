@@ -36,6 +36,8 @@ public struct CabinetSection: Codable, Equatable, Sendable, Identifiable {
     public var drawerHeight: Double?
     /// مفصلات الباب المفرد على اليمين. nil = يسار.
     public var hingeRight: Bool?
+    /// أدراج داخلية خلف الباب مع رف تغطية فوقها. nil = نعم عند وجود باب.
+    public var innerDrawers: Bool?
     public init(id: UUID = UUID(), width: Double, shelves: [Shelf] = [], drawers: Int = 0, doors: Int = 0, drawerHeight: Double? = nil) {
         self.id = id; self.width = width; self.shelves = shelves; self.drawers = drawers; self.doors = doors
         self.drawerHeight = drawerHeight
@@ -124,7 +126,7 @@ public struct Cabinet: Codable, Equatable, Sendable {
 
     public mutating func redistributeShelves(inSection index: Int, count: Int) {
         guard sections.indices.contains(index) else { return }
-        let zone = drawerZoneHeight(section: index)
+        let zone = drawerReservedHeight(section: index)
         let old = sections[index].shelves
         sections[index].shelves = Cabinet.evenShelves(count: count, innerHeight: innerHeight - zone, thickness: thickness)
             .enumerated().map { k, sh in Shelf(id: sh.id, y: sh.y + zone, fixed: k < old.count ? old[k].fixed : nil) }
@@ -135,7 +137,7 @@ public struct Cabinet: Codable, Equatable, Sendable {
     public mutating func moveShelf(section si: Int, shelf id: UUID, toY newY: Double) -> Double? {
         guard sections.indices.contains(si), let i = sections[si].shelves.firstIndex(where: { $0.id == id }) else { return nil }
         let others = sections[si].shelves.filter { $0.id != id }
-        var lo = drawerZoneHeight(section: si), hi = innerHeight - thickness
+        var lo = drawerReservedHeight(section: si), hi = innerHeight - thickness
         for o in others {
             if o.y < sections[si].shelves[i].y { lo = max(lo, o.y + thickness) }
             else { hi = min(hi, o.y - thickness) }
@@ -229,8 +231,17 @@ public struct Cabinet: Codable, Equatable, Sendable {
             }
             let fronts = drawerFronts(section: i)
             if fronts.isEmpty { continue }
+            if let y = coverShelfY(section: i) {
+                out.append(PartSpec(name: "رف تغطية الدرج قسم \(i + 1)", length: s.width, width: shelfDepth, quantity: 1, thickness: thickness, isBack: false))
+                let sp = spacers(section: i)
+                let count = (sp.left ? 1 : 0) + (sp.right ? 1 : 0)
+                if count > 0 {
+                    out.append(PartSpec(name: "حشوة درج قسم \(i + 1)", length: shelfDepth - drawerFrontOffset(section: i), width: y, quantity: count, thickness: thickness, isBack: false))
+                }
+                out.append(PartSpec(name: "واجهة درج داخلي قسم \(i + 1)", length: fronts[0].width, width: fronts[0].height, quantity: fronts.count, thickness: thickness, isBack: false))
+            }
             // الدرج السفلي واجهته أطول لأنها تغطي حافة القاعدة
-            for (k, f) in fronts.prefix(2).enumerated() {
+            for (k, f) in (isInner(section: i) ? [] : Array(fronts.prefix(2))).enumerated() {
                 let q = k == 0 ? 1 : fronts.count - 1
                 out.append(PartSpec(name: k == 0 ? "واجهة درج سفلي قسم \(i + 1)" : "واجهة درج قسم \(i + 1)",
                                     length: f.width, width: f.height, quantity: q, thickness: thickness, isBack: false))
@@ -253,13 +264,85 @@ public struct Cabinet: Codable, Equatable, Sendable {
     public func drawerSlotHeight(section i: Int) -> Double {
         guard sections.indices.contains(i), sections[i].drawers > 0 else { return 0 }
         let wanted = sections[i].drawerHeight ?? Cabinet.defaultDrawerHeight
-        return min(max(wanted, Cabinet.minDrawerHeight), innerHeight / Double(sections[i].drawers))
+        return min(max(wanted, Cabinet.minDrawerHeight), maxDrawerSlot(section: i))
     }
 
     /// ارتفاع منطقة الأدراج من أرضية التجويف.
     public func drawerZoneHeight(section i: Int) -> Double {
         guard sections.indices.contains(i) else { return 0 }
         return drawerSlotHeight(section: i) * Double(max(0, sections[i].drawers))
+    }
+
+    // MARK: الأدراج الداخلية
+    /// تراجع واجهة الدرج الداخلي عن الحافة الأمامية للهيكل (مكان المقبض وقاعدة المفصلة).
+    public static let innerSetback: Double = 40
+
+    /// أدراج يغطيها الباب.
+    public func isInner(section i: Int) -> Bool {
+        guard sections.indices.contains(i) else { return false }
+        let s = sections[i]
+        return s.drawers > 0 && s.doors > 0 && (s.innerDrawers ?? true)
+    }
+
+    private func maxDrawerSlot(section i: Int) -> Double {
+        let extra = isInner(section: i) ? Cabinet.frontGap + thickness : 0
+        return (innerHeight - extra) / Double(max(1, sections[i].drawers))
+    }
+
+    /// أسفل رف التغطية مقاساً من أرضية التجويف: مجموع الفتحات + خلوص 3 مم.
+    public func coverShelfY(section i: Int) -> Double? {
+        isInner(section: i) ? drawerZoneHeight(section: i) + Cabinet.frontGap : nil
+    }
+
+    /// الارتفاع المحجوز أسفل القسم (الأدراج ومعها رف التغطية إن وجد).
+    public func drawerReservedHeight(section i: Int) -> Double {
+        coverShelfY(section: i).map { $0 + thickness } ?? drawerZoneHeight(section: i)
+    }
+
+    /// موضع واجهة صندوق الدرج من الحافة الأمامية للهيكل (0 للأدراج الخارجية).
+    public func drawerFrontOffset(section i: Int) -> Double {
+        isInner(section: i) ? Cabinet.innerSetback + thickness : 0
+    }
+
+    /// حشوة بجهة المفصلات حتى يمر الدرج دون الاصطدام بها.
+    public func spacers(section i: Int) -> (left: Bool, right: Bool) {
+        guard isInner(section: i) else { return (false, false) }
+        let doors = doorLayouts(section: i)
+        return (doors.first?.hingeLeft == true, doors.last?.hingeLeft == false)
+    }
+
+    /// عرض فتحة الدرج بعد الحشوات، وبدايتها من يسار الخزانة.
+    public func drawerOpening(section i: Int) -> (x: Double, width: Double) {
+        let sp = spacers(section: i)
+        let left = sp.left ? thickness : 0, right = sp.right ? thickness : 0
+        return (sectionX(i) + left, sections[i].width - left - right)
+    }
+
+    /// مواضع المفصلات من أسفل الباب، مع إبعادها عن رف التغطية.
+    public func hingePositions(section i: Int, door: FrontRect) -> [Double] {
+        let base = DoorCalculator.hingePositions(height: door.height, count: hinges(forDoorHeight: door.height, width: door.width))
+        guard let cover = coverShelfY(section: i) else { return base }
+        let margin = 35.0
+        let lo = thickness + cover - door.y - margin, hi = thickness + cover + thickness - door.y + margin
+        return base.map { p in
+            guard p > lo, p < hi else { return p }
+            let down = lo, up = hi
+            if up > door.height - 50 { return down }
+            if down < 50 { return up }
+            return p - down < up - p ? down : up
+        }
+    }
+
+    public mutating func setDoors(section i: Int, count: Int) {
+        guard sections.indices.contains(i) else { return }
+        sections[i].doors = max(0, count)
+        resolveConflicts(section: i)
+    }
+
+    public mutating func setInnerDrawers(section i: Int, _ inner: Bool) {
+        guard sections.indices.contains(i) else { return }
+        sections[i].innerDrawers = inner
+        resolveConflicts(section: i)
     }
 
     /// المسافة من الحافة اليسرى للخزانة إلى بداية تجويف القسم.
@@ -284,6 +367,14 @@ public struct Cabinet: Codable, Equatable, Sendable {
     public func drawerFronts(section i: Int) -> [FrontRect] {
         let h = drawerSlotHeight(section: i)
         guard h > 0 else { return [] }
+        if isInner(section: i) {
+            // واجهات داخلية: خلوص 3 مم تحت كل واجهة، و2 مم من كل جانب
+            let open = drawerOpening(section: i)
+            return (0..<sections[i].drawers).map { k in
+                FrontRect(x: open.x + 2, y: thickness + Double(k) * h + Cabinet.frontGap,
+                          width: open.width - 4, height: h - Cabinet.frontGap, hingeLeft: false)
+            }
+        }
         let o = overlays(section: i)
         let x = sectionX(i) - o.left, w = sections[i].width + o.left + o.right
         return (0..<sections[i].drawers).map { k in
@@ -297,7 +388,7 @@ public struct Cabinet: Codable, Equatable, Sendable {
     public func doorLayouts(section i: Int) -> [FrontRect] {
         guard sections.indices.contains(i), sections[i].doors > 0 else { return [] }
         let n = sections[i].doors
-        let zone = drawerZoneHeight(section: i)
+        let zone = isInner(section: i) ? 0 : drawerZoneHeight(section: i)
         let bottom = zone > 0 ? thickness + zone + Cabinet.frontGap / 2 : 2
         let height = (self.height - 2) - bottom
         guard height >= 100 else { return [] }
@@ -314,13 +405,14 @@ public struct Cabinet: Codable, Equatable, Sendable {
     public func drawerBox(section i: Int) -> DrawerSpec? {
         let h = drawerSlotHeight(section: i)
         guard h > 0 else { return nil }
-        return DrawerCalculator.calculate(openingWidth: sections[i].width, openingHeight: h, depth: shelfDepth,
+        return DrawerCalculator.calculate(openingWidth: drawerOpening(section: i).width, openingHeight: h,
+                                          depth: shelfDepth - drawerFrontOffset(section: i),
                                           slide: .sideMount, boxThickness: thickness, bottomThickness: backThickness)
     }
 
     /// معرّفات الرفوف التي تتقاطع مع منطقة الأدراج.
     public func shelfConflicts(section i: Int) -> Set<UUID> {
-        let zone = drawerZoneHeight(section: i)
+        let zone = drawerReservedHeight(section: i)
         guard zone > 0 else { return [] }
         return Set(sections[i].shelves.filter { $0.y < zone - 1e-6 }.map(\.id))
     }
@@ -334,13 +426,13 @@ public struct Cabinet: Codable, Equatable, Sendable {
 
     public mutating func setDrawerHeight(section i: Int, to value: Double) {
         guard sections.indices.contains(i), sections[i].drawers > 0 else { return }
-        let maxH = innerHeight / Double(sections[i].drawers)
+        let maxH = maxDrawerSlot(section: i)
         sections[i].drawerHeight = min(max(value, Cabinet.minDrawerHeight), maxH)
     }
 
     public mutating func resolveConflicts(section i: Int) {
         guard !shelfConflicts(section: i).isEmpty else { return }
-        let free = innerHeight - drawerZoneHeight(section: i)
+        let free = innerHeight - drawerReservedHeight(section: i)
         var n = sections[i].shelves.count
         while n > 0 && (free - Double(n) * thickness) / Double(n + 1) <= 0 { n -= 1 }
         redistributeShelves(inSection: i, count: n)
