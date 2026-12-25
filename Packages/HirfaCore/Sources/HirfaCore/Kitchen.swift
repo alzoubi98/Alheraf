@@ -137,7 +137,14 @@ public enum KitchenGenerator {
                 .map { ($0.offset - start, $0.offset - start + $0.width) }
             let slots = fill(length: length, blocked: blocked)
             // الثلاجة تُوضع في آخر مقطع عرضه 600 مم فأكثر على هذا الجدار
-            let fridgeIdx = fridgePlaced ? -1 : (slots.lastIndex(where: { $0.width >= 600 }) ?? -1)
+            func underAnyWindow(_ offset: Double, _ width: Double) -> Bool {
+                room.openings.contains {
+                    $0.wall == wall && $0.kind == .window && $0.offset < offset + width && $0.offset + $0.width > offset
+                }
+            }
+            let fridgeIdx = fridgePlaced ? -1 : (slots.lastIndex(where: {
+                $0.width >= 600 && !underAnyWindow(start + $0.offset, min($0.width, 700))
+            }) ?? -1)
             for (idx, slot) in slots.enumerated() {
                 var type: UnitType = slot.width >= 800 ? .drawers : .base
                 var width = slot.width
@@ -219,6 +226,9 @@ public enum KitchenGenerator {
         guard u.width >= 200, u.height >= 200, u.depth >= 200 else { return false }
         let old = design.units[i]
         if isBlocked(u, in: design) && !isBlocked(old, in: design) { return false }
+        let wallEnd = wallLengths(shape: design.shape, room: design.room, depth: design.baseDepth)
+            .first { $0.wall == u.wall }.map { $0.start + $0.length } ?? design.room.wall1Length
+        if u.offset + u.width > wallEnd + 1e-6 && u.width > old.width { return false }
         design.units[i] = u
         // تحقق من التداخل بعد التغيير
         for (j, o) in design.units.enumerated() where j != i && o.wall == u.wall && o.isUpper == u.isUpper {

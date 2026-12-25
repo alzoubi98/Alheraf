@@ -22,6 +22,8 @@ struct BackupBundle: Codable {
     var offcuts: [O]?     // اختياري لقراءة النسخ القديمة
     var suppliers: [S]?
     var purchases: [B]?
+    struct V: Codable { var itemName, reason: String; var delta: Double; var date: Date }
+    var movements: [V]?
 }
 
 struct SettingsView: View {
@@ -89,6 +91,7 @@ struct SettingsView: View {
         let offs = (try? ctx.fetch(FetchDescriptor<OffcutRecord>())) ?? []
         let sups = (try? ctx.fetch(FetchDescriptor<Supplier>())) ?? []
         let buys = (try? ctx.fetch(FetchDescriptor<PurchaseRecord>())) ?? []
+        let moves = (try? ctx.fetch(FetchDescriptor<StockMovement>())) ?? []
         return BackupBundle(
             projects: ps.map { .init(name: $0.name, kind: $0.kindRaw, client: $0.client, details: $0.details, currency: $0.currency, notes: $0.notes,
                                      createdAt: $0.createdAt, isArchived: $0.isArchived, isExecuted: $0.isExecuted, profitPercent: $0.profitPercent,
@@ -104,7 +107,8 @@ struct SettingsView: View {
                                       length: $0.length, width: $0.width, thickness: $0.thickness) },
             suppliers: sups.map { .init(name: $0.name, phone: $0.phone, notes: $0.notes) },
             purchases: buys.map { .init(uid: $0.uid, itemName: $0.itemName, supplierName: $0.supplierName, currency: $0.currency,
-                                        quantity: $0.quantity, unitPrice: $0.unitPrice, date: $0.date) })
+                                        quantity: $0.quantity, unitPrice: $0.unitPrice, date: $0.date) },
+            movements: moves.map { .init(itemName: $0.itemName, reason: $0.reason, delta: $0.delta, date: $0.date) })
     }
 
     private func export() {
@@ -172,6 +176,12 @@ struct SettingsView: View {
             for x in b.purchases ?? [] where !buys.contains(where: { $0.uid == x.uid }) {
                 ctx.insert(PurchaseRecord(uid: x.uid, itemName: x.itemName, supplierName: x.supplierName,
                                           quantity: x.quantity, unitPrice: x.unitPrice, currency: x.currency, date: x.date))
+            }
+            let moves = (try? ctx.fetch(FetchDescriptor<StockMovement>())) ?? []
+            for x in b.movements ?? [] where !moves.contains(where: { $0.itemName == x.itemName && abs($0.date.timeIntervalSince(x.date)) < 0.001 }) {
+                let m = StockMovement(itemName: x.itemName, delta: x.delta, reason: x.reason)
+                m.date = x.date
+                ctx.insert(m)
             }
             try ctx.save()
             message = "تم الاستيراد: \(added) مشروع جديد"

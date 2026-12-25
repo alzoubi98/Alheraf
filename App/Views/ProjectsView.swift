@@ -90,6 +90,7 @@ struct ProjectsListView: View {
     @Environment(\.modelContext) private var ctx
     @Query(sort: \Project.updatedAt, order: .reverse) private var projects: [Project]
     @State private var showNew = false
+    @State private var toDelete: Project?
     @State private var showArchived = false
     @State private var search = ""
     @State private var statusFilter: ProjectStatus?
@@ -123,7 +124,7 @@ struct ProjectsListView: View {
                     }
                 }
                 .swipeActions(edge: .trailing) {
-                    Button(role: .destructive) { ctx.delete(p); try? ctx.save() } label: { Label("حذف", systemImage: "trash") }
+                    Button { toDelete = p } label: { Label("حذف", systemImage: "trash") }.tint(.red)
                     Button { p.isArchived.toggle(); p.touch(); try? ctx.save() } label: {
                         Label(p.isArchived ? "استعادة" : "أرشفة", systemImage: p.isArchived ? "tray.and.arrow.up" : "archivebox")
                     }.tint(.orange)
@@ -138,6 +139,14 @@ struct ProjectsListView: View {
         .navigationTitle("المشاريع")
         .toolbar { Button { showNew = true } label: { Image(systemName: "plus") } }
         .sheet(isPresented: $showNew) { NewProjectView() }
+        .confirmationDialog("حذف المشروع «\(toDelete?.name ?? "")» نهائياً؟", isPresented: Binding(
+            get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }), titleVisibility: .visible) {
+            Button("حذف نهائي", role: .destructive) {
+                if let p = toDelete { ctx.delete(p); try? ctx.save() }
+                toDelete = nil
+            }
+            Button("إلغاء", role: .cancel) { toDelete = nil }
+        }
     }
 
     private func duplicate(_ p: Project) {

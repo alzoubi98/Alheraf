@@ -648,3 +648,112 @@ final class ShopMathTests: XCTestCase {
         }
     }
 }
+
+/// اختبارات شاملة بمدخلات عشوائية ثابتة البذرة.
+final class StressTests: XCTestCase {
+    private struct Rng: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E3779B97F4A7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+            return z ^ (z >> 31)
+        }
+    }
+
+    private func randomCabinet(_ r: inout Rng) -> Cabinet? {
+        var c = Cabinet(name: "ت", kind: .custom, height: Double(Int.random(in: 300...2400, using: &r)),
+                        width: Double(Int.random(in: 300...2400, using: &r)), depth: Double(Int.random(in: 250...700, using: &r)),
+                        thickness: [16.0, 18, 25].randomElement(using: &r)!)
+        do { try c.setSections(count: Int.random(in: 1...3, using: &r), shelvesPerSection: Int.random(in: 0...4, using: &r)) }
+        catch { return nil }
+        for i in c.sections.indices {
+            guard c.sections[i].width >= 150 else { return nil }
+            if Bool.random(using: &r) { c.setDrawers(section: i, count: Int.random(in: 1...3, using: &r)) }
+            c.sections[i].doors = Int.random(in: 0...2, using: &r)
+        }
+        return c
+    }
+
+    /// أبعاد مرتبة + سماكة → العدد.
+    private func tally(_ list: [(Double, Double, Double, Int)]) -> [String: Int] {
+        var out: [String: Int] = [:]
+        for (a, b, t, q) in list where q > 0 {
+            out[String(format: "%.1f×%.1f×%.1f", min(a, b), max(a, b), t), default: 0] += q
+        }
+        return out
+    }
+
+    func testCutListMatchesManufacturingAndHolesStayInside() {
+        var r = Rng(state: 7)
+        var tested = 0
+        for n in 0..<600 {
+            guard let c = randomCabinet(&r) else { continue }
+            tested += 1
+            let parts = c.parts()
+            let plan = ManufacturingPlan.make(c)
+            for p in parts { XCTAssertTrue(p.length > 0 && p.width > 0, "#\(n) \(p.name) \(p.length)×\(p.width)") }
+            XCTAssertEqual(tally(parts.map { ($0.length, $0.width, $0.thickness, $0.quantity) }),
+                           tally(plan.panels.map { ($0.width, $0.height, $0.thickness, $0.quantity) }), "#\(n)")
+            for panel in plan.panels {
+                for h in panel.holes {
+                    XCTAssertTrue(h.x >= 0 && h.x <= panel.width && h.y >= -3 && h.y <= panel.height,
+                                  "#\(n) \(panel.name) \(h.kind) (\(h.x), \(h.y)) في \(panel.width)×\(panel.height)")
+                }
+            }
+        }
+        XCTAssertGreaterThan(tested, 300)
+    }
+
+    func testRandomCuttingIsAlwaysValid() {
+        var r = Rng(state: 11)
+        for n in 0..<25 {
+            let settings = CutSettings(kerf: Double(Int.random(in: 0...5, using: &r)), edgeMargin: Double(Int.random(in: 0...15, using: &r)))
+            let parts = (0..<Int.random(in: 1...8, using: &r)).map { i in
+                CutPart(name: "ق\(i)", length: Double(Int.random(in: 50...1500, using: &r)),
+                        width: Double(Int.random(in: 50...900, using: &r)), quantity: Int.random(in: 1...4, using: &r))
+            }
+            let result = CuttingOptimizer.optimize(parts: parts, sheet: StockSheet(length: 2440, width: 1220), settings: settings)
+            let placed = result.layouts.reduce(0) { $0 + $1.placements.count }
+            let left = result.unplaced.reduce(0) { $0 + $1.quantity }
+            XCTAssertEqual(placed + left, parts.reduce(0) { $0 + $1.quantity }, "#\(n)")
+            for l in result.layouts {
+                XCTAssertFalse(CuttingOptimizer.hasOverlap(l, kerf: settings.kerf), "#\(n)")
+                XCTAssertTrue(CuttingOptimizer.isWithinBounds(l, settings: settings), "#\(n)")
+            }
+            XCTAssertTrue(result.wastePercent >= 0 && result.wastePercent <= 100, "#\(n)")
+        }
+    }
+
+    func testGeneratedKitchensRespectWallsAndOpenings() {
+        var r = Rng(state: 23)
+        for n in 0..<300 {
+            var room = KitchenRoom(wall1Length: Double(Int.random(in: 1500...6000, using: &r)),
+                                   wall2Length: Double(Int.random(in: 1500...4000, using: &r)), width: 4000)
+            for kind in [KitchenOpening.Kind.door, .window] {
+                room.openings.append(KitchenOpening(kind: kind, wall: Int.random(in: 0...1, using: &r),
+                                                    offset: Double(Int.random(in: 0...2500, using: &r)), width: 900))
+            }
+            let d = KitchenGenerator.generate(shape: [KitchenShape.straight, .lShape, .uShape, .parallel].randomElement(using: &r)!, room: room)
+            let walls = KitchenGenerator.wallLengths(shape: d.shape, room: room, depth: d.baseDepth)
+            for (i, u) in d.units.enumerated() {
+                XCTAssertFalse(KitchenGenerator.isBlocked(u, in: d), "#\(n) \(u.name) على فتحة")
+                if let w = walls.first(where: { $0.wall == u.wall }) {
+                    XCTAssertLessThanOrEqual(u.offset + u.width, w.start + w.length + 0.5, "#\(n)")
+                }
+                for o in d.units[(i + 1)...] where o.wall == u.wall && o.isUpper == u.isUpper {
+                    XCTAssertFalse(u.offset < o.offset + o.width - 0.5 && u.offset + u.width > o.offset + 0.5, "#\(n) تداخل")
+                }
+            }
+        }
+    }
+
+    func testResizeCannotPassWallEnd() {
+        let room = KitchenRoom(wall1Length: 1200)
+        var d = KitchenDesign(shape: .straight, room: room)
+        d.units = [KitchenUnit(type: .base, wall: 0, offset: 600, width: 600, height: 870, depth: 600, isUpper: false, name: "و")]
+        XCTAssertFalse(KitchenGenerator.resize(unit: d.units[0].id, width: 700, in: &d))
+        XCTAssertTrue(KitchenGenerator.resize(unit: d.units[0].id, width: 500, in: &d))
+    }
+}

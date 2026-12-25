@@ -20,6 +20,7 @@ struct CuttingView: View {
     @State private var loaded = false
     @State private var note: String?
     @State private var confirmCommit = false
+    @State private var confirmRedo = false
 
     private var result: CutResult { CutResult(layouts: layouts, unplaced: unplaced) }
     private var mainMaterial: String { project.cabinet?.materialName ?? "MDF" }
@@ -46,9 +47,15 @@ struct CuttingView: View {
             Button("تأكيد القص") { commit() }
             Button("إلغاء", role: .cancel) {}
         }
+        .confirmationDialog("هذا القص معتمد وبقاياه محفوظة. إعادة التوزيع تعني قصاً جديداً، واعتماده يضيف بقايا جديدة.", isPresented: $confirmRedo, titleVisibility: .visible) {
+            Button("توزيع لقص جديد") { runAuto() }
+            Button("إلغاء", role: .cancel) {}
+        }
         .fullScreenCover(isPresented: $showEditor) {
             SheetEditorView(layouts: $layouts, settings: settings, parts: parts) {
-                edited = true; persist(); updateRequirements()
+                edited = true
+                let old = project.cutLayouts
+                persist(); updateRequirements(replacing: old)
             }
         }
     }
@@ -85,7 +92,7 @@ struct CuttingView: View {
 
     private var actionsSection: some View {
         Section {
-            Button { runAuto() } label: { Label("توزيع تلقائي", systemImage: "wand.and.stars") }.disabled(parts.isEmpty || stocks.isEmpty)
+            Button { if project.cutCommitted { confirmRedo = true } else { runAuto() } } label: { Label("توزيع تلقائي", systemImage: "wand.and.stars") }.disabled(parts.isEmpty || stocks.isEmpty)
             Button { showEditor = true } label: { Label("تعديل يدوي: تحريك ونقل بين الألواح", systemImage: "hand.draw") }
                 .disabled(layouts.isEmpty || project.cutCommitted)
             if stale {
@@ -175,13 +182,14 @@ struct CuttingView: View {
             available += offcuts.filter { names.contains($0.materialName) }.map(\.stock)
         }
         let r = CuttingOptimizer.optimize(parts: parts, stocks: available, settings: settings)
+        let old = project.cutLayouts
         layouts = r.layouts; unplaced = r.unplaced
         persist()
-        updateRequirements()
+        updateRequirements(replacing: old)
     }
 
     /// متطلبات المخزون: عدد الألواح الجديدة لكل خامة.
-    private func updateRequirements() {
+    private func updateRequirements(replacing old: [SheetLayout]) {
         func key(_ s: StockSheet) -> String {
             let name = s.label ?? mainMaterial
             let base = materials.first { $0.name == name }?.thickness
@@ -189,7 +197,7 @@ struct CuttingView: View {
         }
         var counts: [String: Double] = [:]
         for l in layouts where l.sheet.offcutID == nil { counts[key(l.sheet), default: 0] += 1 }
-        let mine = Set(stocks.map(key))
+        let mine = Set(stocks.map(key) + old.map { key($0.sheet) })
         var reqs = project.requirements.filter { !mine.contains($0.name) }
         reqs.append(contentsOf: counts.sorted { $0.key < $1.key }.map { MaterialRequirement(name: $0.key, needed: $0.value) })
         project.requirements = reqs
