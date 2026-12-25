@@ -83,6 +83,16 @@ public struct Cabinet: Codable, Equatable, Sendable {
     /// ارتفاع الجانبين: يركبان فوق القاعدة ويركب السقف فوقهما.
     public var sideHeight: Double { height - 2 * thickness }
 
+    /// موضع لوح من الهيكل في الواجهة (x من اليسار، y من أسفل الخزانة).
+    public struct CarcassPanel: Equatable { public var x, y, width, height: Double }
+    /// الهيكل كما يُرسم: القاعدة تحت الجانبين، والسقف فوقهما.
+    public var carcass: (bottom: CarcassPanel, left: CarcassPanel, right: CarcassPanel, top: CarcassPanel) {
+        (CarcassPanel(x: 0, y: 0, width: width, height: thickness),
+         CarcassPanel(x: 0, y: thickness, width: thickness, height: sideHeight),
+         CarcassPanel(x: width - thickness, y: thickness, width: thickness, height: sideHeight),
+         CarcassPanel(x: 0, y: height - thickness, width: width, height: thickness))
+    }
+
     /// يبدل موضع قسمين بكامل محتواهما (أبواب وأدراج ورفوف).
     public mutating func swapSections(_ a: Int, _ b: Int) {
         guard sections.indices.contains(a), sections.indices.contains(b) else { return }

@@ -107,12 +107,16 @@ enum SceneBuilder {
         func visible(_ key: String) -> Bool { !o.hidden.contains(key) }
         let edge = color.shaded(0.88)
 
-        if visible("side") {
-            add(root, "side:L", t, c.sideHeight, bodyDepth, pos(-e, 0, zBody), color)
-            add(root, "side:R", t, c.sideHeight, bodyDepth, pos(W - t + e, 0, zBody), color)
+        let body = c.carcass
+        func panel(_ name: String, _ p: Cabinet.CarcassPanel, dx: Double = 0, dy: Double = 0, _ col: UIColor) {
+            add(root, name, p.width, p.height, bodyDepth, pos(p.x + dx, p.y + dy, zBody), col)
         }
-        add(root, "top", W, t, bodyDepth, pos(0, H - t + e, zBody), edge)
-        add(root, "bottom", c.innerWidth, t, bodyDepth, pos(t, -e * 0.5, zBody), edge)
+        if visible("side") {
+            panel("side:L", body.left, dx: -e, color)
+            panel("side:R", body.right, dx: e, color)
+        }
+        panel("top", body.top, dy: e, edge)
+        panel("bottom", body.bottom, dy: -e * 0.5, edge)
         if c.hasBack && visible("back") {
             add(root, "back", W - 2, H - 2, c.backThickness, pos(1, 1, -e), color.shaded(0.75))
         }

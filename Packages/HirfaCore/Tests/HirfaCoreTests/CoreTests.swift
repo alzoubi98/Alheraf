@@ -573,3 +573,17 @@ final class ManualCutTests: XCTestCase {
         XCTAssertTrue(r.unplaced.isEmpty)
     }
 }
+
+final class CarcassTests: XCTestCase {
+    func testSidesStandOnBottom() {
+        let c = Cabinet()
+        let b = c.carcass
+        XCTAssertEqual(b.bottom.x, 0)
+        XCTAssertEqual(b.bottom.width, c.width)
+        XCTAssertEqual(b.left.y, b.bottom.y + b.bottom.height)
+        XCTAssertEqual(b.right.y, b.bottom.y + b.bottom.height)
+        XCTAssertEqual(b.left.y + b.left.height, b.top.y)
+        XCTAssertEqual(b.top.width, c.width)
+        XCTAssertEqual(b.top.y + b.top.height, c.height)
+    }
+}
