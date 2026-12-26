@@ -9,7 +9,7 @@ struct BackupBundle: Codable {
         var name: String, kind: String, client: String, details: String, currency: String, notes: String
         var createdAt: Date, isArchived: Bool, isExecuted: Bool, profitPercent: Double
         var cabinet: Data?, kitchen: Data?, cutParts: Data?, cutLayouts: Data?, cost: Data?, drawing: Data?, requirements: Data?, images: Data?
-        var cutStocks: Data?, cutCommitted: Bool?, cutManual: Bool?
+        var cutStocks: Data?, cutCommitted: Bool?
         var status: String?, deliveryDate: Date?, secondCurrency: String?, exchangeRate: Double?
         var calcs: Data?
         var cutManual: Bool?
@@ -99,7 +99,7 @@ struct SettingsView: View {
                                      createdAt: $0.createdAt, isArchived: $0.isArchived, isExecuted: $0.isExecuted, profitPercent: $0.profitPercent,
                                      cabinet: $0.cabinetData, kitchen: $0.kitchenData, cutParts: $0.cutPartsData, cutLayouts: $0.cutLayoutData,
                                      cost: $0.costData, drawing: $0.drawingData, requirements: $0.requirementsData, images: $0.imagesData,
-                                     cutStocks: $0.cutStocksData, cutCommitted: $0.cutCommitted, cutManual: $0.cutManual,
+                                     cutStocks: $0.cutStocksData, cutCommitted: $0.cutCommitted,
                                      status: $0.statusRaw, deliveryDate: $0.deliveryDate, secondCurrency: $0.secondCurrency, exchangeRate: $0.exchangeRate, calcs: $0.calcsData, cutManual: $0.cutManual) },
             items: its.map { .init(name: $0.name, type: $0.type, unitName: $0.unitName, supplier: $0.supplier, notes: $0.notes, length: $0.length, width: $0.width,
                                    thickness: $0.thickness, quantity: $0.quantity, unitPrice: $0.unitPrice, lowThreshold: $0.lowThreshold) },
@@ -148,7 +148,7 @@ struct SettingsView: View {
                 m.createdAt = p.createdAt; m.isArchived = p.isArchived; m.isExecuted = p.isExecuted; m.profitPercent = p.profitPercent
                 m.cabinetData = p.cabinet; m.kitchenData = p.kitchen; m.cutPartsData = p.cutParts; m.cutLayoutData = p.cutLayouts
                 m.costData = p.cost; m.drawingData = p.drawing; m.requirementsData = p.requirements; m.imagesData = p.images
-                m.cutStocksData = p.cutStocks; m.cutCommitted = p.cutCommitted ?? false; m.cutManual = p.cutManual ?? false
+                m.cutStocksData = p.cutStocks; m.cutCommitted = p.cutCommitted ?? false
                 m.statusRaw = p.status ?? ProjectStatus.design.rawValue; m.deliveryDate = p.deliveryDate
                 m.calcsData = p.calcs
                 m.cutManual = p.cutManual ?? false
