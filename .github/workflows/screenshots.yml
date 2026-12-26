@@ -3,6 +3,8 @@ on:
   push:
     branches: ['redesign/**']
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   capture:
     runs-on: macos-15
@@ -28,3 +30,12 @@ jobs:
         with:
           name: screenshots
           path: /tmp/shots
+      # نشر الصور في فرع مستقل لتسهيل معاينتها
+      - name: Publish to screenshots branch
+        if: always()
+        run: |
+          [ -d /tmp/shots ] || exit 0
+          sips -Z 1400 /tmp/shots/*.png >/dev/null
+          cd /tmp/shots && git init -q && git checkout -q -b screenshots
+          git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "screenshots ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" screenshots

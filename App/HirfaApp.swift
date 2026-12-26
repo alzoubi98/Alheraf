@@ -39,7 +39,3 @@ enum Bootstrap {
         try? ctx.save()
     }
 }
-
-enum Theme {
-    static let accent = Color(red: 0.70, green: 0.42, blue: 0.16)
-}
