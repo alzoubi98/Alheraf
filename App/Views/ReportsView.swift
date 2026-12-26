@@ -23,6 +23,7 @@ enum ReportKind: String, CaseIterable, Identifiable {
 }
 
 struct ReportsView: View {
+    @Environment(\.modelContext) private var ctx
     let project: Project
     @Query private var stock: [InventoryItem]
     @State private var shareURL: URL?
@@ -49,6 +50,7 @@ struct ReportsView: View {
         }
         }
         .navigationTitle("التقارير")
+        .onAppear { ProjectSync.refresh(project, ctx) }
         .sheet(isPresented: $showShare) { if let u = shareURL { ShareSheet(items: [u]) } }
     }
 }

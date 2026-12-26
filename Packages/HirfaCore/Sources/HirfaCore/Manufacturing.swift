@@ -204,8 +204,8 @@ public struct ManufacturingPlan: Equatable, Sendable {
             if fixed > 0 { add("قاطع أفقي قسم \(i + 1)", s.width, depth, t, qty: fixed, banding: [.bottom], notes: ["يثبت ببراغي من الجانبين"]) }
         }
 
-        if c.hasBack {
-            add("ظهر", c.width - 2, c.height - 2, c.backThickness, notes: ["يثبت خلف الهيكل بمسامير أو دبابيس كل 15 سم"])
+        for b in c.backPanels() {
+            add(b.name, b.width, b.height, c.backThickness, notes: ["يثبت خلف الهيكل بمسامير أو دبابيس كل 15 سم"])
         }
 
         for (i, s) in c.sections.enumerated() {

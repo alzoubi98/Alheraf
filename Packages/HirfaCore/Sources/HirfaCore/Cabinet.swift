@@ -63,6 +63,8 @@ public struct Cabinet: Codable, Equatable, Sendable {
     public var handle: HandleStyle?
     /// المسافة بين ثقبي المقبض الطولي (مم).
     public var handleSpacing: Double?
+    /// تقسيم الظهر إلى قطع. nil = قطعة واحدة.
+    public var backSplit: BackSplit?
     public var handleStyle: HandleStyle { handle ?? .bar }
     public var handlePitch: Double { handleSpacing ?? 128 }
     public var handleCount: Int {
@@ -222,8 +224,8 @@ public struct Cabinet: Codable, Equatable, Sendable {
                 out.append(PartSpec(name: "قاطع أفقي قسم \(i + 1)", length: s.width, width: shelfDepth, quantity: fixed, thickness: thickness, isBack: false))
             }
         }
-        if hasBack {
-            out.append(PartSpec(name: "ظهر", length: height - 2, width: width - 2, quantity: 1, thickness: backThickness, isBack: true))
+        for b in backPanels() {
+            out.append(PartSpec(name: b.name, length: b.height, width: b.width, quantity: 1, thickness: backThickness, isBack: true))
         }
         for (i, s) in sections.enumerated() {
             if let d = doorLayouts(section: i).first {

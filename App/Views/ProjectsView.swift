@@ -155,6 +155,7 @@ struct ProjectsListView: View {
         c.calcsData = p.calcsData; c.secondCurrency = p.secondCurrency; c.exchangeRate = p.exchangeRate
         c.cabinetData = p.cabinetData; c.kitchenData = p.kitchenData; c.cutPartsData = p.cutPartsData
         c.cutLayoutData = p.cutLayoutData; c.costData = p.costData; c.drawingData = p.drawingData
+        c.cutManual = p.cutManual
         c.imagesData = p.imagesData; c.requirementsData = p.requirementsData; c.cutStocksData = p.cutStocksData
         ctx.insert(c); try? ctx.save()
     }
@@ -189,6 +190,10 @@ struct ProjectToolView: View {
     let tool: Tool
     @Bindable var project: Project
     var body: some View {
+        content.onAppear { AssistantFocus.project = project.name }
+    }
+
+    @ViewBuilder private var content: some View {
         switch tool {
         case .cutting: CuttingView(project: project)
         case .cabinet: CabinetEditorView(project: project)
@@ -238,6 +243,7 @@ struct ProjectDetailView: View {
                 }
             }
             Section("الأدوات") {
+                NavigationLink { AssistantView() } label: { Label("اسأل النجار الصغير عن هذا المشروع", systemImage: Tool.assistant.icon) }
                 ForEach([Tool.cabinet, .kitchen, .manufacturing, .cutting, .drawing, .cost, .reports]) { t in
                     NavigationLink { ProjectToolView(tool: t, project: project) } label: { Label(t.title, systemImage: t.icon) }
                 }
@@ -275,6 +281,7 @@ struct ProjectDetailView: View {
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
         }
+        .onAppear { AssistantFocus.project = project.name }
         .navigationTitle(project.name)
         .onChange(of: photo) { _, item in
             Task {

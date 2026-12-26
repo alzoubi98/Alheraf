@@ -40,6 +40,8 @@ final class Project {
     var profitPercent: Double = 20
     var cutStocksData: Data?
     var cutCommitted: Bool = false
+    /// رتّب المستخدم القطع يدوياً فلا يعاد التوزيع تلقائياً.
+    var cutManual: Bool = false
     var statusRaw: String = ProjectStatus.design.rawValue
     var deliveryDate: Date?
     var secondCurrency: String = ""

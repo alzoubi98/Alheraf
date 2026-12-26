@@ -118,7 +118,28 @@ enum SceneBuilder {
         panel("top", body.top, dy: e, edge)
         panel("bottom", body.bottom, dy: -e * 0.5, edge)
         if c.hasBack && visible("back") {
-            add(root, "back", W - 2, H - 2, c.backThickness, pos(1, 1, -e), color.shaded(0.75))
+            let panels = c.backPanels()
+            for (i, b) in panels.enumerated() {
+                // تباعد قطع الظهر عند التفكيك
+                let dx = (Double(b.column) - Double(c.backColumnWidths.count - 1) / 2) * e * 0.3
+                let dy = (Double(b.row) - Double(c.backRowHeights.count - 1) / 2) * e * 0.3
+                add(root, "back", b.width, b.height, c.backThickness, pos(b.x + dx, b.y + dy, -e),
+                    color.shaded(i % 2 == 0 ? 0.75 : 0.7))
+            }
+            // خطوط الوصلات
+            if o.explode == 0 {
+                let seam = UIColor.black.withAlphaComponent(0.8)
+                var x = 1.0
+                for w in c.backColumnWidths.dropLast() {
+                    x += w
+                    add(root, "back", 4, H - 2, c.backThickness + 1, pos(x - 2, 1, -0.5), seam)
+                }
+                var y = 1.0
+                for h in c.backRowHeights.dropLast() {
+                    y += h
+                    add(root, "back", W - 2, 4, c.backThickness + 1, pos(1, y - 2, -0.5), seam)
+                }
+            }
         }
 
         func drawers(section si: Int) {

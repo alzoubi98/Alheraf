@@ -4,6 +4,7 @@ import SceneKit
 import HirfaCore
 
 struct KitchenEditorView: View {
+    @Environment(\.modelContext) private var ctx
     @Bindable var project: Project
     @Query(sort: \MaterialRecord.name) private var materials: [MaterialRecord]
 
@@ -94,6 +95,8 @@ struct KitchenEditorView: View {
                     Picker("الخامة", selection: $materialName) { ForEach(materials) { Text($0.name).tag($0.name) } }
                 }
 
+                SheetEstimateSection(project: project, cabinets: KitchenGenerator.cabinets(design))
+
                 Section("المخطط ثنائي الأبعاد") {
                     KitchenPlan(design: design, selected: selected).frame(height: 200)
                 }
@@ -108,6 +111,10 @@ struct KitchenEditorView: View {
         .navigationTitle("تصميم المطابخ")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
+        .onDisappear {
+            ProjectSync.designChanged(project, ctx)
+            try? ctx.save()
+        }
         .onChange(of: design) { old, _ in changed(from: old) }
         .onChange(of: options) { _, _ in rebuild() }
         .onChange(of: selected) { _, id in options.selected = id.map { "unit:\($0.uuidString)" } }

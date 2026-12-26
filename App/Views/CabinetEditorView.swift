@@ -34,6 +34,8 @@ struct CabinetEditorView: View {
                 issuesSection
                 selectionSection
                 dimensionsSection
+                if cabinet.hasBack { backSection }
+                SheetEstimateSection(project: project, cabinets: [cabinet])
                 layoutSection
                 hardwareSection
                 appearanceSection
@@ -44,7 +46,10 @@ struct CabinetEditorView: View {
         .navigationTitle("تصميم الخزائن")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
-        .onDisappear { try? ctx.save() }
+        .onDisappear {
+            ProjectSync.designChanged(project, ctx)
+            try? ctx.save()
+        }
         .onChange(of: cabinet) { old, _ in changed(from: old) }
         .onChange(of: options) { _, _ in rebuild() }
         .onChange(of: materialHex) { _, _ in rebuild() }
@@ -213,6 +218,43 @@ struct CabinetEditorView: View {
         }
     }
 
+    private var backSection: some View {
+        let ws = cabinet.backColumnWidths, hs = cabinet.backRowHeights
+        return Section("تقسيم الظهر") {
+            Stepper("قطع أفقياً (أعمدة): \(ws.count)", value: Binding(
+                get: { ws.count }, set: { cabinet.setBackSplit(columns: $0, rows: hs.count) }), in: 1...BackSplit.maxPerAxis)
+            Stepper("قطع رأسياً (صفوف): \(hs.count)", value: Binding(
+                get: { hs.count }, set: { cabinet.setBackSplit(columns: ws.count, rows: $0) }), in: 1...BackSplit.maxPerAxis)
+            Button("اقتراح تلقائي حسب مقاس اللوح") {
+                let sheet = project.cutStocks.first { abs($0.thickness - cabinet.backThickness) < 0.1 }
+                cabinet.suggestBackSplit(sheetLength: sheet?.length ?? 2440, sheetWidth: sheet?.width ?? 1220)
+            }
+            if ws.count > 1 {
+                ForEach(ws.indices, id: \.self) { i in
+                    NumberField(title: "عرض العمود \(i + 1) (من اليسار)", value: backSize(i, columns: true), unit: "mm")
+                }
+            }
+            if hs.count > 1 {
+                ForEach(hs.indices, id: \.self) { i in
+                    NumberField(title: "ارتفاع الصف \(i + 1) (من الأسفل)", value: backSize(i, columns: false), unit: "mm")
+                }
+            }
+            info("المقاس الكلي للظهر", "\(fmt(cabinet.backWidth)) × \(fmt(cabinet.backHeight))")
+        }
+    }
+
+    private func backSize(_ i: Int, columns: Bool) -> Binding<Double> {
+        Binding(get: { (columns ? cabinet.backColumnWidths : cabinet.backRowHeights)[safe: i] ?? 0 },
+                set: { v in
+                    let sizes = columns ? cabinet.backColumnWidths : cabinet.backRowHeights
+                    // القيم غير الصالحة (أثناء الكتابة) تُهمل
+                    guard abs((sizes[safe: i] ?? v) - v) > 0.01,
+                          let custom = BackSplit.setting(sizes, index: i, to: v) else { return }
+                    if columns { cabinet.backSplit?.columnWidths = custom }
+                    else { cabinet.backSplit?.rowHeights = custom }
+                })
+    }
+
     private var hardwareSection: some View {
         Section("المقابض") {
             Picker("النوع", selection: Binding(get: { cabinet.handleStyle }, set: { cabinet.handle = $0 })) {
@@ -233,6 +275,7 @@ struct CabinetEditorView: View {
                     Button(t.arabicName) {
                         var c = t.make(name: cabinet.name)
                         c.materialName = cabinet.materialName
+                        if let s = cabinet.backSplit { c.setBackSplit(columns: s.columns, rows: s.rows) }
                         cabinet = c
                         shelfCount = c.sections.first?.shelves.count ?? 0
                         options.selected = nil

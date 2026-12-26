@@ -3,6 +3,7 @@ import SwiftData
 import HirfaCore
 
 struct CostView: View {
+    @Environment(\.modelContext) private var ctx
     @Bindable var project: Project
     @Query(sort: \MaterialRecord.name) private var materials: [MaterialRecord]
     @State private var items: [CostItem] = []
@@ -83,7 +84,12 @@ struct CostView: View {
             }
         }
         .navigationTitle("حساب التكاليف")
-        .onAppear { if !loaded { items = project.costItems; loaded = true } }
+        .onAppear {
+            if !loaded {
+                ProjectSync.refresh(project, ctx)
+                items = project.costItems; loaded = true
+            }
+        }
         .onChange(of: items) { _, v in if loaded { project.costItems = v } }
         .scrollDismissesKeyboard(.interactively)
     }
