@@ -22,7 +22,8 @@ final class SheetsSplitAssistantTests: XCTestCase {
     func testManualBackSizeAndInvalidFallback() throws {
         var c = Cabinet(height: 2000, width: 1002)
         c.setBackSplit(columns: 2, rows: 1)
-        c.backSplit?.columnWidths = try XCTUnwrap(BackSplit.setting(c.backColumnWidths, index: 0, to: 300))
+        let custom = try XCTUnwrap(BackSplit.setting(c.backColumnWidths, index: 0, to: 300))
+        c.backSplit?.columnWidths = custom
         XCTAssertEqual(c.backColumnWidths, [300, 700])
         XCTAssertNil(BackSplit.setting(c.backColumnWidths, index: 0, to: 990))
         c.resize(width: 302)
