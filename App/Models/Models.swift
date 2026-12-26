@@ -71,55 +71,65 @@ final class Project {
     }
     var savedCalcs: [SavedCalc] {
         get { decode([SavedCalc].self, calcsData) ?? [] }
-        set { calcsData = encode(newValue); touch() }
+        set { calcsData = StoredData.replacing(calcsData, with: newValue); touch() }
     }
     var daysLeft: Int? { status.daysLeft(to: deliveryDate) }
 
-    // MARK: ترميز/فك ترميز البيانات المخزنة
-    private func decode<T: Decodable>(_ type: T.Type, _ data: Data?) -> T? {
-        guard let data else { return nil }
-        return try? JSONDecoder().decode(T.self, from: data)
-    }
-    private func encode<T: Encodable>(_ v: T?) -> Data? {
-        guard let v else { return nil }
-        return try? JSONEncoder().encode(v)
+    // MARK: ترميز/فك ترميز البيانات المخزنة (انظر StoredData: لا يُكتب فوق ما تعذرت قراءته)
+    private func decode<T: Decodable>(_ type: T.Type, _ data: Data?) -> T? { StoredData.decode(type, data) }
+
+    /// أسماء الأقسام المحفوظة التي تعذرت قراءتها.
+    var unreadableSections: [String] {
+        let checks: [(String, Bool)] = [
+            ("الحسابات", StoredData.isUnreadable([SavedCalc].self, calcsData)),
+            ("تصميم الخزانة", StoredData.isUnreadable(Cabinet.self, cabinetData)),
+            ("تصميم المطبخ", StoredData.isUnreadable(KitchenDesign.self, kitchenData)),
+            ("قطع التقطيع", StoredData.isUnreadable([CutPart].self, cutPartsData)),
+            ("توزيع الألواح", StoredData.isUnreadable([SheetLayout].self, cutLayoutData)),
+            ("الألواح الأصلية", StoredData.isUnreadable([StockSheet].self, cutStocksData)),
+            ("التكاليف", StoredData.isUnreadable([CostItem].self, costData)),
+            ("الرسم", StoredData.isUnreadable([DrawingShape].self, drawingData)),
+            ("متطلبات المخزون", StoredData.isUnreadable([RequirementDTO].self, requirementsData)),
+            ("الصور", StoredData.isUnreadable([Data].self, imagesData)),
+        ]
+        return checks.filter(\.1).map(\.0)
     }
 
     var cabinet: Cabinet? {
         get { decode(Cabinet.self, cabinetData) }
-        set { cabinetData = encode(newValue); touch() }
+        set { cabinetData = StoredData.replacing(cabinetData, with: newValue); touch() }
     }
     var kitchen: KitchenDesign? {
         get { decode(KitchenDesign.self, kitchenData) }
-        set { kitchenData = encode(newValue); touch() }
+        set { kitchenData = StoredData.replacing(kitchenData, with: newValue); touch() }
     }
     var cutParts: [CutPart] {
         get { decode([CutPart].self, cutPartsData) ?? [] }
-        set { cutPartsData = encode(newValue); touch() }
+        set { cutPartsData = StoredData.replacing(cutPartsData, with: newValue); touch() }
     }
     var cutLayouts: [SheetLayout] {
         get { decode([SheetLayout].self, cutLayoutData) ?? [] }
-        set { cutLayoutData = encode(newValue); touch() }
+        set { cutLayoutData = StoredData.replacing(cutLayoutData, with: newValue); touch() }
     }
     var costItems: [CostItem] {
         get { decode([CostItem].self, costData) ?? [] }
-        set { costData = encode(newValue); touch() }
+        set { costData = StoredData.replacing(costData, with: newValue); touch() }
     }
     var drawing: [DrawingShape] {
         get { decode([DrawingShape].self, drawingData) ?? [] }
-        set { drawingData = encode(newValue); touch() }
+        set { drawingData = StoredData.replacing(drawingData, with: newValue); touch() }
     }
     var cutStocks: [StockSheet] {
         get { decode([StockSheet].self, cutStocksData) ?? [] }
-        set { cutStocksData = encode(newValue); touch() }
+        set { cutStocksData = StoredData.replacing(cutStocksData, with: newValue); touch() }
     }
     var images: [Data] {
         get { decode([Data].self, imagesData) ?? [] }
-        set { imagesData = encode(newValue); touch() }
+        set { imagesData = StoredData.replacing(imagesData, with: newValue); touch() }
     }
     var requirements: [MaterialRequirement] {
         get { (decode([RequirementDTO].self, requirementsData) ?? []).map { MaterialRequirement(name: $0.name, needed: $0.needed) } }
-        set { requirementsData = encode(newValue.map { RequirementDTO(name: $0.name, needed: $0.needed) }); touch() }
+        set { requirementsData = StoredData.replacing(requirementsData, with: newValue.map { RequirementDTO(name: $0.name, needed: $0.needed) }); touch() }
     }
 
     func touch() { updatedAt = Date() }

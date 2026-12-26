@@ -143,3 +143,18 @@ enum Prefs {
     static var taxPercent: Double { UserDefaults.standard.double(forKey: "taxPercent") }
     static var companyName: String { UserDefaults.standard.string(forKey: "companyName") ?? "" }
 }
+
+/// تنبيه عند وجود بيانات محفوظة تعذرت قراءتها: تبقى كما هي ولا يُكتب فوقها.
+struct UnreadableDataWarning: View {
+    let project: Project
+    var body: some View {
+        let sections = project.unreadableSections
+        if !sections.isEmpty {
+            Section {
+                Label("تعذرت قراءة: \(sections.joined(separator: "، ")). البيانات القديمة محفوظة كما هي، ولن تُحفظ التعديلات على هذه الأقسام. أنشئ نسخة احتياطية من الإعدادات.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange).font(.footnote)
+            }
+        }
+    }
+}

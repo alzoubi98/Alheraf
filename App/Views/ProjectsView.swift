@@ -214,6 +214,7 @@ struct ProjectDetailView: View {
 
     var body: some View {
         Form {
+            UnreadableDataWarning(project: project)
             Section("البيانات") {
                 TextField("الاسم", text: $project.name)
                 Picker("النوع", selection: $project.kind) { ForEach(ProjectKind.allCases, id: \.self) { Text($0.arabicName).tag($0) } }

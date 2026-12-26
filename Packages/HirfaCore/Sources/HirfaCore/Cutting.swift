@@ -124,7 +124,9 @@ public enum CuttingOptimizer {
             let r = pack(items: order, stocks: stocks, settings: settings, choice: choice, split: split, largeFirst: largeFirst)
             if best == nil || isBetter(r, than: best!) { best = r }
         }
+        // عند إلغاء المهمة نتوقف بعد أول محاولة؛ النتيجة الملغاة لا تُستخدم
         for key in SortKey.allCases {
+            if best != nil && Task.isCancelled { break }
             let order = sorted(items, by: key)
             for choice in Choice.allCases {
                 for split in Split.allCases {
@@ -136,6 +138,7 @@ public enum CuttingOptimizer {
         var rng = Seeded()
         let restarts = min(500, 16_000 / max(1, items.count))
         for _ in 0..<restarts {
+            if Task.isCancelled { break }
             let order = items.map { ($0, $0.part.length * $0.part.width * Double.random(in: 0.5...1.5, using: &rng)) }
                 .sorted { $0.1 > $1.1 }.map(\.0)
             attempt(order, Choice.allCases.randomElement(using: &rng)!, Split.allCases.randomElement(using: &rng)!,

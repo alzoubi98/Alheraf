@@ -21,12 +21,15 @@ struct CuttingView: View {
     @State private var note: String?
     @State private var confirmCommit = false
     @State private var confirmRedo = false
+    @State private var computing = false
+    @State private var computeTask: Task<Void, Never>?
 
     private var result: CutResult { CutResult(layouts: layouts, unplaced: unplaced) }
     private var mainMaterial: String { project.cabinet?.materialName ?? "MDF" }
 
     var body: some View {
         List {
+            UnreadableDataWarning(project: project)
             stocksSection
             Section("إعدادات القص") {
                 NumberField(title: "سماكة الشفرة (Kerf)", value: $settings.kerf, unit: "mm")
@@ -42,6 +45,7 @@ struct CuttingView: View {
         .onChange(of: parts) { old, new in if loaded && old != new { project.cutParts = new; inputsChanged() } }
         .onChange(of: stocks) { old, new in if loaded && old != new { project.cutStocks = new; inputsChanged() } }
         .onChange(of: settings) { _, _ in inputsChanged() }
+        .onChange(of: useOffcuts) { _, _ in inputsChanged() }
         .scrollDismissesKeyboard(.interactively)
         .confirmationDialog("سيتم حذف البقايا المستعملة وحفظ البقايا الجديدة. نفّذ بعد القص الفعلي.", isPresented: $confirmCommit, titleVisibility: .visible) {
             Button("تأكيد القص") { commit() }
@@ -55,7 +59,7 @@ struct CuttingView: View {
             SheetEditorView(layouts: $layouts, settings: settings, parts: parts) {
                 edited = true
                 let old = project.cutLayouts
-                persist(); updateRequirements(replacing: old)
+                persist(); updateRequirements(replacing: old, with: layouts, stocks: stocks)
             }
         }
     }
@@ -92,9 +96,10 @@ struct CuttingView: View {
 
     private var actionsSection: some View {
         Section {
-            Button { if project.cutCommitted { confirmRedo = true } else { runAuto() } } label: { Label("توزيع تلقائي", systemImage: "wand.and.stars") }.disabled(parts.isEmpty || stocks.isEmpty)
+            Button { if project.cutCommitted { confirmRedo = true } else { runAuto() } } label: { Label("توزيع تلقائي", systemImage: "wand.and.stars") }.disabled(parts.isEmpty || stocks.isEmpty || computing)
             Button { showEditor = true } label: { Label("تعديل يدوي: تحريك ونقل بين الألواح", systemImage: "hand.draw") }
-                .disabled(layouts.isEmpty || project.cutCommitted)
+                .disabled(layouts.isEmpty || project.cutCommitted || computing)
+            if computing { HStack { ProgressView(); Text("جارٍ حساب التوزيع…").font(.footnote) } }
             if stale {
                 Label("تغيرت المدخلات بعد تعديلك اليدوي، أعد التوزيع التلقائي.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange).font(.footnote)
@@ -115,11 +120,11 @@ struct CuttingView: View {
                 if !unplaced.isEmpty {
                     Text("قطع لا تتسع أو لا يوجد لوح بسماكتها: " + unplaced.map(\.name).joined(separator: "، ")).foregroundStyle(.red).font(.footnote)
                 }
-                Button("إرسال تكلفة الألواح إلى التكاليف") { sendCost() }
+                Button("إرسال تكلفة الألواح إلى التكاليف") { sendCost() }.disabled(computing)
                 if project.cutCommitted {
                     Label("اعتُمد القص وحُفظت البقايا", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
                 } else {
-                    Button("اعتماد القص وحفظ البقايا") { confirmCommit = true }.disabled(layouts.isEmpty || stale)
+                    Button("اعتماد القص وحفظ البقايا") { confirmCommit = true }.disabled(layouts.isEmpty || stale || computing)
                 }
             }
             ForEach(layouts) { layout in
@@ -164,32 +169,52 @@ struct CuttingView: View {
 
     /// إعادة الحساب تلقائياً بعد كل تعديل، ما لم يكن المستخدم قد رتّب القطع يدوياً أو اعتمد القص.
     private func inputsChanged() {
-        guard loaded, !layouts.isEmpty || !unplaced.isEmpty else { return }
-        if edited || project.cutCommitted { stale = true } else { compute() }
+        guard loaded, computing || !layouts.isEmpty || !unplaced.isEmpty else { return }
+        if computing { compute(newCut: true, delay: true) }
+        else if edited || project.cutCommitted { stale = true }
+        else { compute(newCut: false, delay: true) }
     }
 
     private func runAuto() {
         edited = false; stale = false
-        project.cutCommitted = false
-        compute()
-        note = result.sheetsUsed == 0 ? "لم توضع أي قطعة؛ تأكد من مقاسات الألواح وسماكتها." : nil
+        compute(newCut: true, delay: false)
     }
 
-    private func compute() {
+    /// يحسب التوزيع في الخلفية. أي طلب جديد يلغي السابق.
+    private func compute(newCut: Bool, delay: Bool) {
         var available = stocks
         if useOffcuts {
             let names = Set(stocks.compactMap(\.label))
             available += offcuts.filter { names.contains($0.materialName) }.map(\.stock)
         }
-        let r = CuttingOptimizer.optimize(parts: parts, stocks: available, settings: settings)
-        let old = project.cutLayouts
-        layouts = r.layouts; unplaced = r.unplaced
-        persist()
-        updateRequirements(replacing: old)
+        let parts = self.parts, stocks = self.stocks, settings = self.settings, input = available
+        // تُحفظ المدخلات أولاً لنتأكد عند انتهاء الحساب أنها لم تتغير
+        project.cutParts = parts
+        project.cutStocks = stocks
+        computeTask?.cancel()
+        computing = true
+        note = nil
+        computeTask = Task {
+            if delay { try? await Task.sleep(for: .milliseconds(300)) }
+            if Task.isCancelled { return }
+            let work = Task.detached(priority: .userInitiated) {
+                CuttingOptimizer.optimize(parts: parts, stocks: input, settings: settings)
+            }
+            let r = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            if Task.isCancelled { return }
+            computing = false
+            guard project.cutParts == parts, project.cutStocks == stocks, newCut || !project.cutCommitted else { return }
+            if newCut { project.cutCommitted = false }
+            let old = project.cutLayouts
+            layouts = r.layouts; unplaced = r.unplaced
+            project.cutLayouts = r.layouts
+            updateRequirements(replacing: old, with: r.layouts, stocks: stocks)
+            if r.sheetsUsed == 0 { note = "لم توضع أي قطعة؛ تأكد من مقاسات الألواح وسماكتها." }
+        }
     }
 
     /// متطلبات المخزون: عدد الألواح الجديدة لكل خامة.
-    private func updateRequirements(replacing old: [SheetLayout]) {
+    private func updateRequirements(replacing old: [SheetLayout], with layouts: [SheetLayout], stocks: [StockSheet]) {
         func key(_ s: StockSheet) -> String {
             let name = s.label ?? mainMaterial
             let base = materials.first { $0.name == name }?.thickness
