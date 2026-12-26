@@ -2,6 +2,14 @@ import Foundation
 import SwiftData
 import HirfaCore
 
+/// المشاريع التي يُحسب توزيعها الآن، لتعطيل ما يعتمد على النتيجة.
+@MainActor @Observable
+final class SyncStatus {
+    static let shared = SyncStatus()
+    fileprivate(set) var busy: Set<ObjectIdentifier> = []
+    func isBusy(_ p: Project) -> Bool { busy.contains(ObjectIdentifier(p)) }
+}
+
 /// يبقي قائمة القص والتوزيع ومتطلبات المواد والتكلفة متوافقة مع التصميم.
 @MainActor
 enum ProjectSync {
@@ -51,15 +59,35 @@ enum ProjectSync {
         project.requirements = reqs
     }
 
-    /// يُستدعى عند مغادرة شاشة التصميم.
-    static func designChanged(_ project: Project, _ ctx: ModelContext) { sync(project, ctx) }
+    private static var running: [ObjectIdentifier: (token: UUID, task: Task<Void, Never>)] = [:]
 
-    /// يُستدعى عند فتح القص أو التكلفة أو التقارير: يحدّث المشاريع المرتبطة بالتصميم فقط.
-    static func refresh(_ project: Project, _ ctx: ModelContext) {
-        if DesignSync.isLinked(project.cutParts) { sync(project, ctx) }
+    /// يُستدعى عند مغادرة شاشة التصميم. لا ينتظر انتهاء الحساب.
+    static func designChanged(_ project: Project, _ ctx: ModelContext) { schedule(project, ctx) }
+
+    /// يُستدعى عند فتح القص أو التكلفة أو التقارير: يحدّث المشاريع المرتبطة بالتصميم وينتظر النتيجة.
+    static func refresh(_ project: Project, _ ctx: ModelContext) async {
+        if DesignSync.isLinked(project.cutParts) { schedule(project, ctx) }
+        while let current = running[ObjectIdentifier(project)] { await current.task.value }
     }
 
-    private static func sync(_ project: Project, _ ctx: ModelContext) {
+    /// طلب أحدث يلغي السابق؛ الملغى لا يكتب شيئاً.
+    private static func schedule(_ project: Project, _ ctx: ModelContext) {
+        let id = ObjectIdentifier(project), token = UUID()
+        let previous = running[id]?.task
+        previous?.cancel()
+        SyncStatus.shared.busy.insert(id)
+        let task = Task { @MainActor in
+            await previous?.value
+            if !Task.isCancelled { await sync(project, ctx) }
+            if running[id]?.token == token {
+                running[id] = nil
+                SyncStatus.shared.busy.remove(id)
+            }
+        }
+        running[id] = (token, task)
+    }
+
+    private static func sync(_ project: Project, _ ctx: ModelContext) async {
         // القص المعتمد نُفّذ فعلاً فلا يتغير تلقائياً
         guard !project.cutCommitted, !project.isDeleted else { return }
         let cabinets = cabinets(project)
@@ -70,15 +98,28 @@ enum ProjectSync {
         let changed = DesignSync.differs(old, parts)
 
         if changed || project.cutLayouts.isEmpty {
-            let stocks = completing(project.cutStocks, for: parts, project: project, materials: materials)
+            let oldStocks = project.cutStocks
+            let stocks = completing(oldStocks, for: parts, project: project, materials: materials)
+            // الترتيب اليدوي يبقى، وشاشة القص تنبه إلى إعادة التوزيع
+            var layouts: [SheetLayout]?
+            if !project.cutManual {
+                let input = stocks + offcutStocks(ctx, matching: stocks)
+                let settings = CutSettings(kerf: Prefs.kerf, edgeMargin: Prefs.margin)
+                let work = Task.detached(priority: .userInitiated) {
+                    CuttingOptimizer.optimize(parts: parts, stocks: input, settings: settings)
+                }
+                let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+                // لا نكتب إن أُلغي الطلب أو تغيرت البيانات أثناء الحساب
+                guard !Task.isCancelled, !project.isDeleted, !project.cutCommitted, !project.cutManual,
+                      project.cutParts == old, project.cutStocks == oldStocks else { return }
+                layouts = result.layouts
+            }
+            // تُكتب القطع والتوزيع معاً حتى لا يبقى أحدهما قديماً
             project.cutStocks = stocks
             project.cutParts = parts
-            // الترتيب اليدوي يبقى، وشاشة القص تنبه إلى إعادة التوزيع
-            if !project.cutManual {
+            if let layouts {
                 let oldLayouts = project.cutLayouts
-                let result = CuttingOptimizer.optimize(parts: parts, stocks: stocks + offcutStocks(ctx, matching: stocks),
-                                                       settings: CutSettings(kerf: Prefs.kerf, edgeMargin: Prefs.margin))
-                project.cutLayouts = result.layouts
+                project.cutLayouts = layouts
                 updateRequirements(project, stocks: stocks, replacing: oldLayouts, materials: materials)
             }
         }
@@ -86,5 +127,6 @@ enum ProjectSync {
         let merged = DesignSync.mergeCosts(old: project.costItems, auto: auto)
         func key(_ i: CostItem) -> String { "\(i.name)|\(i.quantity)|\(i.unitPrice)" }
         if merged.map(key) != project.costItems.map(key) { project.costItems = merged }
+        try? ctx.save()
     }
 }

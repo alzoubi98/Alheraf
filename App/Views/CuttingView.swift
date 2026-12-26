@@ -41,7 +41,9 @@ struct CuttingView: View {
             if !layouts.isEmpty || !unplaced.isEmpty { resultsSection }
         }
         .navigationTitle("تقطيع الألواح")
-        .onAppear(perform: load)
+        .disabled(!loaded)
+        .overlay { if !loaded { ProgressView("جارٍ تحديث التوزيع…") } }
+        .task { await load() }
         .onChange(of: parts) { old, new in if loaded && old != new { project.cutParts = new; inputsChanged() } }
         .onChange(of: stocks) { old, new in if loaded && old != new { project.cutStocks = new; inputsChanged() } }
         .onChange(of: settings) { _, _ in inputsChanged() }
@@ -152,9 +154,10 @@ struct CuttingView: View {
     private func stat(_ a: String, _ b: String) -> some View { HStack { Text(a); Spacer(); Text(b).monospacedDigit().bold() } }
 
     // MARK: المنطق
-    private func load() {
+    private func load() async {
         guard !loaded else { return }
-        ProjectSync.refresh(project, ctx)
+        await ProjectSync.refresh(project, ctx)
+        if Task.isCancelled { return }
         edited = project.cutManual
         parts = project.cutParts
         layouts = project.cutLayouts

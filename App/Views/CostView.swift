@@ -84,9 +84,12 @@ struct CostView: View {
             }
         }
         .navigationTitle("حساب التكاليف")
-        .onAppear {
+        .disabled(!loaded)
+        .overlay { if !loaded { ProgressView("جارٍ تحديث التكاليف…") } }
+        .task {
             if !loaded {
-                ProjectSync.refresh(project, ctx)
+                await ProjectSync.refresh(project, ctx)
+                if Task.isCancelled { return }
                 items = project.costItems; loaded = true
             }
         }

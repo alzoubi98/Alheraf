@@ -50,7 +50,9 @@ struct ReportsView: View {
         }
         }
         .navigationTitle("التقارير")
-        .onAppear { ProjectSync.refresh(project, ctx) }
+        .disabled(SyncStatus.shared.isBusy(project))
+        .overlay { if SyncStatus.shared.isBusy(project) { ProgressView("جارٍ تحديث الأرقام…") } }
+        .task { await ProjectSync.refresh(project, ctx) }
         .sheet(isPresented: $showShare) { if let u = shareURL { ShareSheet(items: [u]) } }
     }
 }

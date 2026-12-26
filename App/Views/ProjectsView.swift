@@ -280,7 +280,9 @@ struct ProjectDetailView: View {
                     Button("اعتماد التنفيذ وصرف المواد", role: .destructive) { confirmExecute = true }
                 }
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                if SyncStatus.shared.isBusy(project) { HStack { ProgressView(); Text("جارٍ تحديث المواد…").font(.footnote) } }
             }
+            .disabled(SyncStatus.shared.isBusy(project))
         }
         .onAppear { AssistantFocus.project = project.name }
         .navigationTitle(project.name)
