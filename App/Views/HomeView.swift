@@ -3,10 +3,11 @@ import SwiftData
 import HirfaCore
 
 enum Tool: String, Hashable, CaseIterable, Identifiable {
-    case calculator, shopCalc, drawerCalc, doorCalc, cutting, cabinet, kitchen, manufacturing, drawing, cost, inventory, reports, materials, settings
+    case assistant, calculator, shopCalc, drawerCalc, doorCalc, cutting, cabinet, kitchen, manufacturing, drawing, cost, inventory, reports, materials, settings
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .assistant: return "النجار الصغير"
         case .calculator: return "حاسبة النجارة"
         case .shopCalc: return "حاسبات الورشة"
         case .drawerCalc: return "حاسبة الأدراج"
@@ -25,6 +26,7 @@ enum Tool: String, Hashable, CaseIterable, Identifiable {
     }
     var icon: String {
         switch self {
+        case .assistant: return "sparkles"
         case .calculator: return "plusminus.circle"
         case .shopCalc: return "ruler"
         case .drawerCalc: return "tray.2"
@@ -47,12 +49,28 @@ enum Tool: String, Hashable, CaseIterable, Identifiable {
 
 struct RootView: View {
     @State private var path = NavigationPath()
+    @State private var showAssistant = false
     var body: some View {
         NavigationStack(path: $path) {
             HomeView()
                 .navigationDestination(for: Tool.self) { tool in
                     if tool.needsProject { ProjectGate(tool: tool) } else { ToolDestination(tool: tool) }
                 }
+        }
+        // زر المساعد ظاهر في كل الأقسام
+        .overlay(alignment: .bottomTrailing) {
+            Button { showAssistant = true } label: {
+                Image(systemName: Tool.assistant.icon).font(.title3).foregroundStyle(.white)
+                    .frame(width: 48, height: 48).background(Theme.accent, in: Circle()).shadow(radius: 3)
+            }
+            .accessibilityLabel("النجار الصغير")
+            .padding(.trailing, 14).padding(.bottom, 8)
+        }
+        .sheet(isPresented: $showAssistant) {
+            NavigationStack {
+                AssistantView()
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إغلاق") { showAssistant = false } } }
+            }
         }
     }
 }
@@ -61,6 +79,7 @@ struct ToolDestination: View {
     let tool: Tool
     var body: some View {
         switch tool {
+        case .assistant: AssistantView()
         case .calculator: CalculatorView()
         case .shopCalc: ShopCalcView()
         case .drawerCalc: DrawerCalcView()

@@ -34,6 +34,8 @@ public struct CutPart: Codable, Equatable, Sendable, Identifiable {
     public var grain: GrainDirection
     /// سماكة القطعة؛ nil = تقبل أي لوح.
     public var thickness: Double?
+    /// true إن كانت القطعة مشتقة من التصميم فتتحدث معه تلقائياً.
+    public var fromDesign: Bool?
 
     public init(id: UUID = UUID(), name: String, length: Double, width: Double, quantity: Int = 1, canRotate: Bool = true,
                 grain: GrainDirection = .none, thickness: Double? = nil) {

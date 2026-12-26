@@ -58,8 +58,9 @@ struct CuttingView: View {
         .fullScreenCover(isPresented: $showEditor) {
             SheetEditorView(layouts: $layouts, settings: settings, parts: parts) {
                 edited = true
+                project.cutManual = true
                 let old = project.cutLayouts
-                persist(); updateRequirements(replacing: old, with: layouts, stocks: stocks)
+                persist(); updateRequirements(replacing: old, stocks: stocks)
             }
         }
     }
@@ -110,7 +111,11 @@ struct CuttingView: View {
 
     private var resultsSection: some View {
         Group {
+            Section("الألواح المطلوبة حسب المقاس") {
+                SheetSizeRows(layouts: layouts, currency: project.currency)
+            }
             Section("النتائج") {
+                stat("إجمالي الألواح", "\(result.sheetsUsed)")
                 stat("الألواح الجديدة", "\(result.newSheetsUsed)")
                 stat("من البقايا", "\(result.sheetsUsed - result.newSheetsUsed)")
                 stat("المساحة المستغلة", areaText(result.usedArea))
@@ -149,6 +154,8 @@ struct CuttingView: View {
     // MARK: المنطق
     private func load() {
         guard !loaded else { return }
+        ProjectSync.refresh(project, ctx)
+        edited = project.cutManual
         parts = project.cutParts
         layouts = project.cutLayouts
         stocks = project.cutStocks
@@ -204,49 +211,26 @@ struct CuttingView: View {
             if Task.isCancelled { return }
             computing = false
             guard project.cutParts == parts, project.cutStocks == stocks, newCut || !project.cutCommitted else { return }
-            if newCut { project.cutCommitted = false }
+            if newCut { project.cutCommitted = false; project.cutManual = false }
             let old = project.cutLayouts
             layouts = r.layouts; unplaced = r.unplaced
             project.cutLayouts = r.layouts
-            updateRequirements(replacing: old, with: r.layouts, stocks: stocks)
+            updateRequirements(replacing: old, stocks: stocks)
             if r.sheetsUsed == 0 { note = "لم توضع أي قطعة؛ تأكد من مقاسات الألواح وسماكتها." }
         }
     }
 
     /// متطلبات المخزون: عدد الألواح الجديدة لكل خامة.
-    private func updateRequirements(replacing old: [SheetLayout], with layouts: [SheetLayout], stocks: [StockSheet]) {
-        func key(_ s: StockSheet) -> String {
-            let name = s.label ?? mainMaterial
-            let base = materials.first { $0.name == name }?.thickness
-            return base == s.thickness ? name : "\(name) \(NumberParser.format(s.thickness)) مم"
-        }
-        var counts: [String: Double] = [:]
-        for l in layouts where l.sheet.offcutID == nil { counts[key(l.sheet), default: 0] += 1 }
-        let mine = Set(stocks.map(key) + old.map { key($0.sheet) })
-        var reqs = project.requirements.filter { !mine.contains($0.name) }
-        reqs.append(contentsOf: counts.sorted { $0.key < $1.key }.map { MaterialRequirement(name: $0.key, needed: $0.value) })
-        project.requirements = reqs
+    private func updateRequirements(replacing old: [SheetLayout], stocks: [StockSheet]) {
+        ProjectSync.updateRequirements(project, stocks: stocks, replacing: old, materials: materials)
     }
 
     private func importFromDesign() {
-        let cabinets: [Cabinet]
-        if project.kind == .kitchen, let k = project.kitchen { cabinets = KitchenGenerator.cabinets(k) }
-        else if let c = project.cabinet { cabinets = [c] }
-        else { note = "لا يوجد تصميم."; return }
-        var imported: [CutPart] = []
-        for (n, c) in cabinets.enumerated() {
-            let prefix = cabinets.count > 1 ? "و\(n + 1) " : ""
-            for p in c.parts() where p.quantity > 0 {
-                imported.append(CutPart(name: prefix + p.name, length: max(p.length, p.width), width: min(p.length, p.width),
-                                        quantity: p.quantity, thickness: p.thickness))
-            }
-        }
-        // إضافة لوح لكل سماكة غير متوفرة
-        for t in Set(imported.compactMap(\.thickness)).sorted() where !stocks.contains(where: { abs($0.thickness - t) < 0.1 }) {
-            let m = materials.first { abs($0.thickness - t) < 0.1 }
-            stocks.append(StockSheet(length: 2440, width: 1220, thickness: t, price: m?.price ?? 0, grain: m?.grain ?? .none, label: m?.name ?? mainMaterial))
-        }
-        parts = imported
+        let cabinets = ProjectSync.cabinets(project)
+        if cabinets.isEmpty { note = "لا يوجد تصميم."; return }
+        let imported = DesignSync.cutParts(cabinets: cabinets)
+        stocks = ProjectSync.completing(stocks, for: imported, project: project, materials: materials)
+        parts = DesignSync.merge(old: parts, design: imported)
         note = "استُوردت \(imported.reduce(0) { $0 + $1.quantity }) قطعة. راجع أسعار الألواح المضافة."
     }
 
