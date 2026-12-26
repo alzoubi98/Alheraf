@@ -30,3 +30,28 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: "لتصوير القطعة أو المشكلة وإرسالها إلى النجار الصغير"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGNING_ALLOWED: NO
+  HirfaUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Hirfa
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.alheraf.hirfa.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.9"
+        TEST_TARGET_NAME: Hirfa
+schemes:
+  Hirfa:
+    build:
+      targets:
+        Hirfa: all
+  Screenshots:
+    build:
+      targets:
+        Hirfa: all
+        HirfaUITests: [test]
+    test:
+      targets:
+        - HirfaUITests

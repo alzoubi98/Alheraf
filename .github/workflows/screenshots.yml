@@ -1,0 +1,30 @@
+name: Screenshots
+on:
+  push:
+    branches: ['redesign/**']
+  workflow_dispatch:
+jobs:
+  capture:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Capture on a small and a large iPhone
+        run: |
+          pick() { xcrun simctl list devices available | grep -E "^ +$1 \(" | head -1 | grep -oE '[0-9A-F-]{36}'; }
+          small=$(pick "iPhone SE \(3rd generation\)" || pick "iPhone 16e" || pick "iPhone 16")
+          large=$(pick "iPhone 16 Pro Max" || pick "iPhone 16 Plus")
+          for id in $small $large; do
+            xcodebuild test -project Hirfa.xcodeproj -scheme Screenshots -destination "id=$id" \
+              -derivedDataPath build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- -quiet
+          done
+          ls -l /tmp/shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: /tmp/shots
