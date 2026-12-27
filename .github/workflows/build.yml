@@ -5,14 +5,14 @@ on:
   workflow_dispatch:
 jobs:
   core-tests:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - name: Test HirfaCore
         run: cd Packages/HirfaCore && swift test
   build-ipa:
     needs: core-tests
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
