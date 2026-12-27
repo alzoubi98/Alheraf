@@ -47,6 +47,11 @@ struct ReportsView: View {
         ForEach(ReportKind.allCases) { k in
             Button {
                 let data = PDFReport.make(kind: k, project: project, stock: stock)
+#if targetEnvironment(simulator)
+                if ProcessInfo.processInfo.arguments.contains("-dumpPDF") {
+                    try? data.write(to: URL(fileURLWithPath: "/tmp/shots/report.pdf"))
+                }
+#endif
                 let name = "\(k.rawValue)-\(project.name.filter { $0.isLetter || $0.isNumber }).pdf"
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
                 try? data.write(to: url)

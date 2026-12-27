@@ -154,7 +154,7 @@ struct AssistantView: View {
             }
             inputBar
         }
-        .hirfaScreen()
+        .hirfaScreen(assistant: false)
         .navigationTitle("النجار الصغير")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

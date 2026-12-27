@@ -36,7 +36,7 @@ struct NewProjectView: View {
                     TextField("ملاحظات", text: $notes, axis: .vertical).lineLimit(2...5)
                 }
             }
-            .hirfaScreen()
+            .hirfaScreen(assistant: false)
             .navigationTitle("مشروع جديد")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
@@ -191,14 +191,16 @@ struct ProjectGate: View {
             if projects.isEmpty {
                 Text("أنشئ مشروعاً أولاً لتبدأ العمل").foregroundStyle(.secondary)
             }
+            Section(projects.isEmpty ? "" : "اختر مشروعاً لـ«\(tool.title)»") {
             ForEach(projects) { p in
                 Button { selected = p } label: {
                     HStack(spacing: 12) { IconTile(name: p.kind.icon); Text(p.name).font(.body.weight(.medium)); Spacer(); Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.inkSoft) }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
             }
+            }
         }
         .hirfaScreen()
-        .navigationTitle(tool.title)
+        .navigationTitle("المشاريع")
         .toolbar { Button { showNew = true } label: { Label("مشروع جديد", systemImage: "plus") } }
         .sheet(isPresented: $showNew) { NewProjectView(onCreate: { selected = $0 }) }
         .navigationDestination(item: $selected) { p in ProjectToolView(tool: tool, project: p) }
@@ -373,7 +375,7 @@ struct CompareSheet: View {
                     else { Text("نقص \(NumberParser.format(r.shortage))").foregroundStyle(.red).font(.footnote) }
                 }
             }
-            .hirfaScreen()
+            .hirfaScreen(assistant: false)
             .navigationTitle("المقارنة بالمخزون")
             .toolbar { Button("إغلاق") { dismiss() } }
         }

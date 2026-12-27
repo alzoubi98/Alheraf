@@ -61,7 +61,6 @@ struct ShopCalcView: View {
                 tile("مجاري الأدراج", "tray.2") { DrawerCalcView() }
             }
             .padding(16)
-            .padding(.bottom, 70)
         }
         .hirfaScreen()
         .navigationTitle("حاسبات الورشة")

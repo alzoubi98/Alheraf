@@ -102,7 +102,7 @@ struct SheetEditorView: View {
             }
             .padding(.horizontal)
             .background(Theme.canvas.ignoresSafeArea())
-            .hirfaScreen()
+            .hirfaScreen(assistant: false)
             .navigationTitle("تعديل التوزيع")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

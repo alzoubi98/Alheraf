@@ -32,6 +32,9 @@ struct InventoryView: View {
                 NavigationLink { SuppliersView() } label: { Label("الموردون", systemImage: "person.2") }
             }
             Section("المواد") {
+                if items.isEmpty {
+                    ContentUnavailableView("المخزون فارغ", systemImage: "shippingbox", description: Text("أضف المواد المتوفرة لديك من زر الإضافة"))
+                }
                 ForEach(items) { it in
                     HStack(spacing: 12) {
                         Capsule().fill(it.entry.isLow ? Color.orange : Theme.accent.opacity(0.35)).frame(width: 4)
@@ -76,7 +79,6 @@ struct InventoryView: View {
                 }
             }
         }
-        .overlay { if items.isEmpty && offcuts.isEmpty { ContentUnavailableView("المخزون فارغ", systemImage: "shippingbox", description: Text("أضف المواد المتوفرة لديك")) } }
         .hirfaScreen()
         .navigationTitle("المخزون")
         .toolbar { Button { showNew = true } label: { Image(systemName: "plus") } }
@@ -119,7 +121,7 @@ struct ItemForm: View {
                 TextField("المورد", text: $supplier)
                 TextField("ملاحظات", text: $notes, axis: .vertical)
             }
-            .hirfaScreen()
+            .hirfaScreen(assistant: false)
             .navigationTitle(item == nil ? "مادة جديدة" : "تعديل مادة")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
@@ -162,7 +164,7 @@ struct AdjustForm: View {
                 TextField(isAdd ? "سبب الإضافة (شراء...)" : "سبب الصرف", text: $reason)
                 if let error { Text(error).foregroundStyle(.red) }
             }
-            .hirfaScreen()
+            .hirfaScreen(assistant: false)
             .navigationTitle(isAdd ? "إضافة كمية" : "صرف كمية")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }

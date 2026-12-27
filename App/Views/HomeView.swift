@@ -50,13 +50,9 @@ enum Tool: String, Hashable, CaseIterable, Identifiable {
 struct RootView: View {
     @State private var path = NavigationPath()
     @State private var showAssistant = false
-    /// الرئيسية تعرض زر المساعد في الشريط العلوي حتى لا يغطي محتواها.
-    @State private var onHome = true
     var body: some View {
         NavigationStack(path: $path) {
             HomeView()
-                .onAppear { onHome = true }
-                .onDisappear { onHome = false }
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Button { showAssistant = true } label: { Image(systemName: Tool.assistant.icon) }
@@ -67,18 +63,8 @@ struct RootView: View {
                     if tool.needsProject { ProjectGate(tool: tool) } else { ToolDestination(tool: tool) }
                 }
         }
-        // زر المساعد ظاهر في كل الأقسام
-        .overlay(alignment: .bottomTrailing) {
-            if !onHome {
-                Button { showAssistant = true } label: {
-                    Image(systemName: Tool.assistant.icon).font(.title3).foregroundStyle(Theme.onAccent)
-                        .frame(width: 52, height: 52).background(Theme.accent, in: Circle())
-                        .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
-                }
-                .accessibilityLabel("النجار الصغير")
-                .padding(.trailing, 14).padding(.bottom, 8)
-            }
-        }
+        // زر المساعد في الشريط العلوي لكل الأقسام
+        .environment(\.openAssistant, { showAssistant = true })
         .sheet(isPresented: $showAssistant) {
             NavigationStack {
                 AssistantView()

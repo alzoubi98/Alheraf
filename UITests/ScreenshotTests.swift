@@ -8,7 +8,7 @@ final class ScreenshotTests: XCTestCase {
 
     private func launch(dark: Bool) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-appearance", dark ? "2" : "1"]
+        app.launchArguments = ["-appearance", dark ? "2" : "1", "-dumpPDF", "1"]
         app.launch()
         return app
     }

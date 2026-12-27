@@ -85,8 +85,10 @@ struct PressStyle: ButtonStyle {
 
 extension View {
     /// خلفية موحدة للقوائم والنماذج.
-    func hirfaScreen() -> some View {
+    /// assistant: يضيف زر النجار الصغير في الشريط العلوي (يُعطّل في النوافذ المنبثقة).
+    func hirfaScreen(assistant: Bool = true) -> some View {
         scrollContentBackground(.hidden).background(Theme.canvas.ignoresSafeArea())
+            .modifier(AssistantToolbar(enabled: assistant))
     }
     /// صف داخل قائمة يعرض لوحة مستقلة دون خلفية الصف الافتراضية.
     func bareRow() -> some View {
@@ -191,5 +193,29 @@ struct IconTile: View {
         Image(systemName: name).font(.body).foregroundStyle(Theme.accent)
             .frame(width: 40, height: 40).panel(Theme.canvas)
             .accessibilityHidden(true)
+    }
+}
+
+private struct OpenAssistantKey: EnvironmentKey { static let defaultValue: (() -> Void)? = nil }
+extension EnvironmentValues {
+    var openAssistant: (() -> Void)? {
+        get { self[OpenAssistantKey.self] }
+        set { self[OpenAssistantKey.self] = newValue }
+    }
+}
+
+/// زر في الشريط العلوي بدل الزر العائم حتى لا يغطي الأرقام والأزرار.
+private struct AssistantToolbar: ViewModifier {
+    let enabled: Bool
+    @Environment(\.openAssistant) private var open
+    func body(content: Content) -> some View {
+        content.toolbar {
+            if enabled, let open {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { open() } label: { Image(systemName: Tool.assistant.icon) }
+                        .accessibilityLabel("النجار الصغير")
+                }
+            }
+        }
     }
 }

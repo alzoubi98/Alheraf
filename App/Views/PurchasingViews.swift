@@ -57,7 +57,7 @@ struct PurchaseForm: View {
                 DatePicker("التاريخ", selection: $date, displayedComponents: .date)
                 Text("الإجمالي: \(money(quantity * price, Prefs.currency))")
             }
-            .hirfaScreen()
+            .hirfaScreen(assistant: false)
             .navigationTitle("شراء جديد")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
