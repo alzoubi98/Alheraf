@@ -96,7 +96,7 @@ struct CabinetEditorView: View {
     }
 
     private var selectionTitle: String? {
-        switch options.selected?.split(separator: ":").first {
+        switch String(options.selected?.split(separator: ":").first ?? "") {
         case "shelf": return "رف"
         case "divider": return "قاطع"
         case "drawer": return "درج"
