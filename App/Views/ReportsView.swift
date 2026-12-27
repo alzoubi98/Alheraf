@@ -8,6 +8,18 @@ import HirfaCore
 enum ReportKind: String, CaseIterable, Identifiable {
     case full, cutList, materials, costs, profit, design, manufacturing, inventory
     var id: String { rawValue }
+    var detail: String {
+        switch self {
+        case .full: return "التصميم والتصنيع والقص والمواد والتكاليف"
+        case .cutList: return "توزيع القطع على الألواح وترتيب القص"
+        case .materials: return "المواد والإكسسوارات المطلوبة"
+        case .costs: return "البنود والإجمالي وسعر البيع"
+        case .profit: return "المتوقع مقابل الفعلي"
+        case .design: return "صورة التصميم والقياسات"
+        case .manufacturing: return "رسومات القطع وخطوات التنفيذ"
+        case .inventory: return "الأرصدة وقيمتها"
+        }
+    }
     var title: String {
         switch self {
         case .full: return "تقرير المشروع الكامل"
@@ -39,7 +51,17 @@ struct ReportsView: View {
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
                 try? data.write(to: url)
                 shareURL = url; showShare = true
-            } label: { Label(k.title, systemImage: "doc.richtext") }
+            } label: {
+                HStack(spacing: 12) {
+                    IconTile(name: "doc.richtext")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(k.title).font(.body.weight(.medium)).foregroundStyle(Theme.ink)
+                        Text(k.detail).font(.caption).foregroundStyle(Theme.inkSoft)
+                    }
+                    Spacer()
+                    Image(systemName: "square.and.arrow.up").foregroundStyle(Theme.accent)
+                }
+            }
         }
         }
         Section("CSV (لفتحها في Excel)") {
@@ -49,6 +71,7 @@ struct ReportsView: View {
                 .disabled(materialRows.count < 2)
         }
         }
+        .hirfaScreen()
         .navigationTitle("التقارير")
         .disabled(SyncStatus.shared.isBusy(project))
         .overlay { if SyncStatus.shared.isBusy(project) { ProgressView("جارٍ تحديث الأرقام…") } }
@@ -121,6 +144,30 @@ enum PDFReport {
             y += h
         }
 
+        /// ترويسة بلون الجوز مع تدريج المسطرة.
+        func header(title: String, company: String) {
+            let walnut = UIColor(red: 0.20, green: 0.15, blue: 0.11, alpha: 1)
+            let brass = UIColor(red: 0.86, green: 0.66, blue: 0.40, alpha: 1)
+            let band = CGRect(x: margin, y: y, width: pageW - 2 * margin, height: 64)
+            walnut.setFill(); UIBezierPath(roundedRect: band, cornerRadius: 6).fill()
+            brass.setFill()
+            var x = band.maxX - 10
+            var i = 0
+            while x > band.minX + 10 {
+                UIRectFill(CGRect(x: x, y: band.maxY - (i % 5 == 0 ? 10 : 6), width: 0.6, height: i % 5 == 0 ? 10 : 6))
+                x -= 6; i += 1
+            }
+            let ps = NSMutableParagraphStyle(); ps.alignment = .right; ps.baseWritingDirection = .rightToLeft
+            (title as NSString).draw(in: band.insetBy(dx: 14, dy: 12),
+                                     withAttributes: [.font: UIFont.boldSystemFont(ofSize: 20), .foregroundColor: UIColor.white, .paragraphStyle: ps])
+            if !company.isEmpty {
+                let left = NSMutableParagraphStyle(); left.alignment = .left; left.baseWritingDirection = .rightToLeft
+                (company as NSString).draw(in: CGRect(x: band.minX + 14, y: band.minY + 16, width: band.width / 2.5, height: 30),
+                                           withAttributes: [.font: UIFont.systemFont(ofSize: 11), .foregroundColor: brass, .paragraphStyle: left])
+            }
+            y = band.maxY + 14
+        }
+
         func row(_ cols: [String], widths: [CGFloat], bold: Bool = false) {
             let total = pageW - 2 * margin
             let font = bold ? UIFont.boldSystemFont(ofSize: 10) : UIFont.systemFont(ofSize: 10)
@@ -133,13 +180,17 @@ enum PDFReport {
                 maxH = max(maxH, h)
             }
             if y + maxH > pageH - margin { ctx.beginPage(); y = margin }
+            if bold {
+                UIColor(red: 0.95, green: 0.91, blue: 0.84, alpha: 1).setFill()
+                UIRectFill(CGRect(x: margin, y: y, width: total, height: maxH))
+            }
             // RTL: العمود الأول يظهر في أقصى اليمين
             var x = pageW - margin
             for (i, s) in strs.enumerated() {
                 let cw = total * widths[i]
                 x -= cw
                 s.draw(in: CGRect(x: x + 3, y: y + 3, width: cw - 6, height: maxH - 3))
-                UIColor.lightGray.setStroke()
+                UIColor(red: 0.82, green: 0.78, blue: 0.72, alpha: 1).setStroke()
                 UIBezierPath(rect: CGRect(x: x, y: y, width: cw, height: maxH)).stroke()
             }
             y += maxH
@@ -161,9 +212,7 @@ enum PDFReport {
         let r = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: pageW, height: pageH))
         return r.pdfData { c in
             let w = Writer(c)
-            let company = Prefs.companyName
-            if !company.isEmpty { w.para(company, size: 11, color: .darkGray) }
-            w.para(kind.title, size: 20, bold: true)
+            w.header(title: kind.title, company: Prefs.companyName)
             if kind != .inventory {
                 w.para("المشروع: \(p.name) — \(p.kind.arabicName)")
                 if !p.client.isEmpty { w.para("العميل: \(p.client)") }

@@ -7,7 +7,7 @@ private struct ResultRow: View {
     let title: String
     let value: String
     var body: some View {
-        HStack { Text(title); Spacer(); Text(value).monospacedDigit().foregroundStyle(.secondary) }
+        HStack { Text(title).foregroundStyle(Theme.inkSoft); Spacer(); Text(value).font(.body.weight(.semibold)).monospacedDigit() }
     }
 }
 
@@ -39,6 +39,7 @@ struct DrawerCalcView: View {
             }
             results
         }
+        .hirfaScreen()
         .navigationTitle("حاسبة الأدراج")
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: slide) { _, s in clearance = s.sideClearance }
@@ -92,6 +93,7 @@ struct DoorCalcView: View {
             }
             results
         }
+        .hirfaScreen()
         .navigationTitle("الأبواب والمفصلات")
         .scrollDismissesKeyboard(.interactively)
     }

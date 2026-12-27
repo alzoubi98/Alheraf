@@ -31,8 +31,14 @@ struct CalcResults: View {
     let rows: [(String, String)]
     var body: some View {
         Section("النتيجة") {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
-                HStack { Text(r.0); Spacer(); Text(r.1).monospacedDigit().foregroundStyle(.secondary) }
+            if let first = rows.first {
+                Readout(title: first.0, value: first.1, stats: rows.count > 1 && rows.count < 4 ? rows.dropFirst().map { ($0.0, $0.1) } : [])
+                    .bareRow()
+            }
+            if rows.count >= 4 {
+                ForEach(Array(rows.dropFirst().enumerated()), id: \.offset) { _, r in
+                    HStack { Text(r.0); Spacer(); Text(r.1).monospacedDigit().foregroundStyle(Theme.inkSoft) }
+                }
             }
             SaveCalcButton(title: title, lines: rows.map { "\($0.0): \($0.1)" })
         }
@@ -43,17 +49,36 @@ private func num(_ v: Double, _ d: Int = 2) -> String { NumberParser.format(v, m
 
 struct ShopCalcView: View {
     var body: some View {
-        List {
-            NavigationLink("تلبيس الحواف") { BandingCalc() }
-            NavigationLink("حجم الخشب") { VolumeCalc() }
-            NavigationLink("الزوايا") { AngleCalc() }
-            NavigationLink("الوصلات الخشبية") { JointCalc() }
-            NavigationLink("استهلاك المواد") { ConsumptionCalc() }
-            NavigationLink("تكلفة القطعة الواحدة") { PieceCostCalc() }
-            NavigationLink("المفصلات") { DoorCalcView() }
-            NavigationLink("مجاري الأدراج") { DrawerCalcView() }
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                tile("تلبيس الحواف", "rectangle.dashed") { BandingCalc() }
+                tile("حجم الخشب", "cube") { VolumeCalc() }
+                tile("الزوايا", "angle") { AngleCalc() }
+                tile("الوصلات الخشبية", "puzzlepiece") { JointCalc() }
+                tile("استهلاك المواد", "square.stack.3d.up") { ConsumptionCalc() }
+                tile("تكلفة القطعة الواحدة", "tag") { PieceCostCalc() }
+                tile("المفصلات", "door.left.hand.closed") { DoorCalcView() }
+                tile("مجاري الأدراج", "tray.2") { DrawerCalcView() }
+            }
+            .padding(16)
+            .padding(.bottom, 70)
         }
+        .hirfaScreen()
         .navigationTitle("حاسبات الورشة")
+    }
+
+    private func tile<D: View>(_ title: String, _ icon: String, @ViewBuilder destination: () -> D) -> some View {
+        NavigationLink(destination: destination()) {
+            VStack(alignment: .leading, spacing: 18) {
+                Image(systemName: icon).font(.title2).foregroundStyle(Theme.accent)
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
+            .panel()
+        }
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -76,7 +101,7 @@ private struct BandingCalc: View {
             NumberField(title: "زيادة التشذيب لكل حافة", value: $allowance, unit: "mm")
             NumberField(title: "سعر المتر", value: $price, unit: Prefs.currency)
             CalcResults(title: "تلبيس الحواف", rows: [("طول الشريط", "\(num(total / 1000)) م"), ("التكلفة", money(total / 1000 * price, Prefs.currency))])
-        }.navigationTitle("تلبيس الحواف")
+        }.hirfaScreen().navigationTitle("تلبيس الحواف")
     }
 }
 
@@ -95,7 +120,7 @@ private struct VolumeCalc: View {
             IntField(title: "العدد", value: $q, range: 1...500)
             NumberField(title: "سعر المتر المكعب", value: $price, unit: Prefs.currency)
             CalcResults(title: "حجم الخشب", rows: [("الحجم", "\(num(v, 4)) م³"), ("التكلفة", money(v * price, Prefs.currency))])
-        }.navigationTitle("حجم الخشب")
+        }.hirfaScreen().navigationTitle("حجم الخشب")
     }
 }
 
@@ -121,7 +146,7 @@ private struct AngleCalc: View {
                 NumberField(title: "الامتداد", value: $run, unit: "mm")
             }
             CalcResults(title: "الميل", rows: [("الزاوية", "\(num(ShopMath.slope(rise: rise, run: run).angle))°"), ("طول الوتر", Units.text(ShopMath.slope(rise: rise, run: run).diagonal))])
-        }.navigationTitle("الزوايا")
+        }.hirfaScreen().navigationTitle("الزوايا")
     }
 }
 
@@ -142,7 +167,7 @@ private struct JointCalc: View {
             } else {
                 Text("السماكة أو العرض أصغر من اللازم").foregroundStyle(.red)
             }
-        }.navigationTitle("الوصلات")
+        }.hirfaScreen().navigationTitle("الوصلات")
     }
 }
 
@@ -168,7 +193,7 @@ private struct ConsumptionCalc: View {
                 NumberField(title: "نسبة الهدر المتوقعة", value: $waste, unit: "%")
             }
             CalcResults(title: "استهلاك المواد", rows: [("مساحة القطع", "\(num(area / 1e6)) م²"), ("الألواح المطلوبة (تقدير)", "\(n)")])
-        }.navigationTitle("استهلاك المواد")
+        }.hirfaScreen().navigationTitle("استهلاك المواد")
     }
 }
 
@@ -205,6 +230,6 @@ private struct PieceCostCalc: View {
                 NumberField(title: "نسبة الربح", value: $profit, unit: "%")
             }
             CalcResults(title: "تكلفة القطعة", rows: [("التكلفة", money(cost, cur)), ("سعر البيع", money(cost * (1 + profit / 100), cur))])
-        }.navigationTitle("تكلفة القطعة")
+        }.hirfaScreen().navigationTitle("تكلفة القطعة")
     }
 }

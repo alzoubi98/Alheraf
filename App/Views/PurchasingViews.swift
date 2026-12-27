@@ -23,6 +23,7 @@ struct PurchasesView: View {
                                        description: Text(items.isEmpty ? "أضف المادة إلى المخزون أولاً" : "سجل أول عملية شراء"))
             }
         }
+        .hirfaScreen()
         .navigationTitle("المشتريات")
         .toolbar { Button { showNew = true } label: { Image(systemName: "plus") }.disabled(items.isEmpty) }
         .sheet(isPresented: $showNew) { PurchaseForm() }
@@ -56,6 +57,7 @@ struct PurchaseForm: View {
                 DatePicker("التاريخ", selection: $date, displayedComponents: .date)
                 Text("الإجمالي: \(money(quantity * price, Prefs.currency))")
             }
+            .hirfaScreen()
             .navigationTitle("شراء جديد")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
@@ -113,6 +115,7 @@ struct SuppliersView: View {
                 .onDelete { for i in $0 { ctx.delete(suppliers[i]) }; try? ctx.save() }
             }
         }
+        .hirfaScreen()
         .navigationTitle("الموردون")
     }
 }

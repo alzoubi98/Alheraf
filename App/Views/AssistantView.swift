@@ -127,7 +127,10 @@ struct AssistantView: View {
                         if !hasKey { setupCard }
                         if chat.messages.isEmpty {
                             ForEach(examples, id: \.self) { e in
-                                Button(e) { text = e }.buttonStyle(.bordered)
+                                Button { text = e } label: {
+                                    Text(e).font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                                        .padding(14).frame(maxWidth: .infinity, alignment: .leading).panel()
+                                }.buttonStyle(PressStyle())
                             }
                         }
                         ForEach(chat.messages) { bubble($0) }
@@ -151,6 +154,7 @@ struct AssistantView: View {
             }
             inputBar
         }
+        .hirfaScreen()
         .navigationTitle("النجار الصغير")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -181,7 +185,7 @@ struct AssistantView: View {
             Text("المساعد مجاني عبر Gemini، ويحتاج مفتاحاً شخصياً تنشئه مرة واحدة دون بطاقة دفع.").font(.footnote).multilineTextAlignment(.center)
             Button("إعداد المفتاح") { showSettings = true }.buttonStyle(.borderedProminent)
         }
-        .padding().background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+        .padding().frame(maxWidth: .infinity).panel()
     }
 
     private func bubble(_ m: AssistantAPI.Message) -> some View {
@@ -198,7 +202,8 @@ struct AssistantView: View {
                 }
             }
             .padding(10)
-            .background(mine ? Theme.accent.opacity(0.18) : Color.gray.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+            .foregroundStyle(Theme.ink)
+            .panel(mine ? Theme.accent.opacity(0.18) : Theme.surface)
             if mine { Spacer(minLength: 24) }
         }
     }
@@ -222,7 +227,8 @@ struct AssistantView: View {
                     .disabled(!hasKey || chat.sending || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && image == nil))
             }
         }
-        .padding(10).background(.bar)
+        .padding(10).background(Theme.surface)
+        .overlay(alignment: .top) { Theme.line.frame(height: 1) }
     }
 
     private func send() {

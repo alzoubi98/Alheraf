@@ -314,11 +314,7 @@ private struct WorkbenchCard: View {
             .buttonStyle(PressStyle())
 
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 4) {
-                    ForEach(ProjectStatus.allCases.indices, id: \.self) { i in
-                        Capsule().fill(i <= stage ? Theme.brass : Theme.onWalnut.opacity(0.18)).frame(height: 4)
-                    }
-                }
+                StageBar(index: stage, count: ProjectStatus.allCases.count, on: Theme.brass, off: Theme.onWalnut.opacity(0.18))
                 Text(project.status.arabicName).font(.caption).foregroundStyle(Theme.brass)
             }
             .accessibilityElement(children: .combine)

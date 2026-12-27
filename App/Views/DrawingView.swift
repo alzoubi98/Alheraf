@@ -30,6 +30,7 @@ struct DrawingView: View {
             canvas
             if let sel = selected, let i = shapes.firstIndex(where: { $0.id == sel }) { inspector(i) }
         }
+        .hirfaScreen()
         .navigationTitle("الرسم الهندسي")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -53,8 +54,9 @@ struct DrawingView: View {
                 HStack {
                     ForEach(Tool.allCases, id: \.self) { t in
                         Button { tool = t; draft = [] } label: { Text(t.rawValue).padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(tool == t ? Theme.accent : Color(.secondarySystemBackground), in: Capsule())
-                            .foregroundStyle(tool == t ? .white : .primary) }
+                            .background(tool == t ? Theme.accent : Theme.surface, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Theme.line))
+                            .foregroundStyle(tool == t ? Theme.onAccent : Theme.ink) }
                     }
                 }.padding(.horizontal)
             }
@@ -94,7 +96,7 @@ struct DrawingView: View {
                 }
                 if !draft.isEmpty { drawDraft(&ctx) }
             }
-            .background(Color(.systemBackground))
+            .background(Theme.surface)
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in handleChanged(v, size: geo.size) }
                 .onEnded { v in handleEnded(v, size: geo.size) })
@@ -262,7 +264,7 @@ struct DrawingView: View {
             Button { scale(i, 1.1) } label: { Label("تكبير", systemImage: "arrow.up.left.and.arrow.down.right") }
             Button { scale(i, 1 / 1.1) } label: { Label("تصغير", systemImage: "arrow.down.right.and.arrow.up.left") }
             Button { align(i) } label: { Label("محاذاة للشبكة", systemImage: "squareshape.split.2x2.dotted") }
-        }.font(.footnote).padding(8).frame(maxWidth: .infinity).background(.bar)
+        }.font(.footnote).padding(8).frame(maxWidth: .infinity).background(Theme.surface)
     }
 
     private func center(_ pts: [DrawingPoint]) -> DrawingPoint {

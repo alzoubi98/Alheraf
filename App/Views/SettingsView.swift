@@ -48,15 +48,15 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("المظهر") {
+            Section {
                 Picker("الوضع", selection: $appearance) { Text("النظام").tag(0); Text("فاتح").tag(1); Text("داكن").tag(2) }.pickerStyle(.segmented)
-            }
-            Section("القياسات") {
+            } header: { Label("المظهر", systemImage: "circle.lefthalf.filled") }
+            Section {
                 Picker("الوحدة الافتراضية", selection: $defaultUnit) { ForEach(LengthUnit.allCases, id: \.rawValue) { Text($0.arabicName).tag($0.rawValue) } }
                 NumberField(title: "سماكة شفرة المنشار", value: $kerf, unit: "mm")
                 NumberField(title: "هوامش الألواح", value: $margin, unit: "mm")
-            }
-            Section("الأسعار والعملات") {
+            } header: { Label("القياسات", systemImage: "ruler") }
+            Section {
                 CurrencyPicker(currency: $currency)
                 HStack {
                     TextField("عملة جديدة (مثال: KWD)", text: $newCurrency).textInputAutocapitalization(.characters)
@@ -66,16 +66,17 @@ struct SettingsView: View {
                     }
                 }
                 NumberField(title: "الضريبة الافتراضية (اختيارية)", value: $tax, unit: "%")
-            }
-            Section("التقارير") { TextField("اسم الورشة/الشركة في التقارير", text: $company) }
+            } header: { Label("الأسعار والعملات", systemImage: "banknote") }
+            Section { TextField("اسم الورشة/الشركة في التقارير", text: $company) } header: { Label("التقارير", systemImage: "doc.richtext") }
             AssistantSettingsSection()
-            Section("النسخ الاحتياطي") {
+            Section {
                 Toggle("نسخ احتياطي تلقائي (مرة يومياً عند فتح الإعدادات)", isOn: $autoBackup)
                 Button("تصدير نسخة احتياطية") { export() }
                 Button("استيراد نسخة احتياطية") { showImporter = true }
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            }
+            } header: { Label("النسخ الاحتياطي", systemImage: "externaldrive") }
         }
+        .hirfaScreen()
         .navigationTitle("الإعدادات")
         .scrollDismissesKeyboard(.interactively)
         .fileExporter(isPresented: $showExporter, document: doc, contentType: .json, defaultFilename: "hirfa-backup") { r in

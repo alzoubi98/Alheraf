@@ -1,9 +1,11 @@
 import SwiftUI
 import HirfaCore
 
+/// درجات خشب هادئة تميز القطع؛ نفس الاسم يأخذ نفس الدرجة.
 private func partColor(_ name: String) -> Color {
-    let sum = name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) * 37 }
-    return Color(hue: Double(sum % 360) / 360, saturation: 0.45, brightness: 0.92)
+    let tones = ["#E4C79A", "#D2A877", "#C99A86", "#D9D0A6", "#B9C4A8", "#E8B98C", "#BFAE98", "#A9C0C2"]
+    let sum = name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
+    return Color(hex: tones[sum % tones.count])
 }
 
 /// تحويل إحداثيات اللوح إلى الشاشة. على الشاشة الطولية يُعرض اللوح واقفاً ليكبر.
@@ -60,7 +62,7 @@ struct SheetPreview: View {
         GeometryReader { geo in
             let m = SheetMapping(sheet: layout.sheet, in: geo.size)
             ZStack(alignment: .topLeading) {
-                Rectangle().fill(Color.gray.opacity(0.18)).frame(width: m.size.width, height: m.size.height)
+                Rectangle().fill(Theme.line).frame(width: m.size.width, height: m.size.height)
                 ForEach(layout.placements) { p in
                     let r = m.rect(p)
                     PartShape(part: p, frame: r, selected: false).offset(x: r.minX, y: r.minY)
@@ -99,6 +101,8 @@ struct SheetEditorView: View {
                 controls
             }
             .padding(.horizontal)
+            .background(Theme.canvas.ignoresSafeArea())
+            .hirfaScreen()
             .navigationTitle("تعديل التوزيع")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -126,7 +130,7 @@ struct SheetEditorView: View {
         GeometryReader { geo in
             let m = SheetMapping(sheet: layout.sheet, in: geo.size)
             ZStack(alignment: .topLeading) {
-                Rectangle().fill(Color.gray.opacity(0.18)).frame(width: m.size.width, height: m.size.height)
+                Rectangle().fill(Theme.line).frame(width: m.size.width, height: m.size.height)
                     .onTapGesture { selected = nil }
                 ForEach(layout.placements) { p in
                     let r = m.rect(p)

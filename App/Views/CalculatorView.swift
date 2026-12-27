@@ -15,6 +15,7 @@ struct CalculatorView: View {
             default: DivisionCalc()
             }
         }
+        .hirfaScreen()
         .navigationTitle("حاسبة النجارة")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -36,11 +37,14 @@ private struct BasicCalc: View {
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(expr.isEmpty ? "0" : expr).font(.title2.monospaced()).environment(\.layoutDirection, .leftToRight)
                     switch result {
-                    case .success(let v): Text("= \(NumberParser.format(v, maxFractionDigits: 6))").font(.title.bold())
-                    case .failure(let e): Text(e == .divisionByZero ? "قسمة على صفر" : "تعبير غير مكتمل").foregroundStyle(.secondary).font(.footnote)
+                    case .success(let v): Text("= \(NumberParser.format(v, maxFractionDigits: 6))").font(.title.bold()).foregroundStyle(Theme.brass)
+                    case .failure(let e): Text(e == .divisionByZero ? "قسمة على صفر" : "تعبير غير مكتمل").opacity(0.7).font(.footnote)
                     case nil: Text(" ")
                     }
-                }.frame(maxWidth: .infinity, alignment: .trailing).padding().background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .foregroundStyle(Theme.onWalnut)
+                .frame(maxWidth: .infinity, minHeight: 86, alignment: .trailing).padding()
+                .background(Theme.walnut, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
 
                 Picker("وحدة النتيجة", selection: $unit) {
                     ForEach(LengthUnit.allCases, id: \.self) { Text($0.symbol).tag($0) }
@@ -77,9 +81,11 @@ private struct BasicCalc: View {
             default: expr += k
             }
         } label: {
-            Text(k).font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 52)
-                .background(["÷", "×", "-", "+"].contains(k) ? Theme.accent.opacity(0.2) : Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
-        }.buttonStyle(.plain)
+            Text(k).font(.system(.title2, design: .rounded).weight(.medium))
+                .foregroundStyle(k == "C" || k == "⌫" ? Color.red : ["÷", "×", "-", "+"].contains(k) ? Theme.accent : Theme.ink)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .panel(["÷", "×", "-", "+"].contains(k) ? Theme.accent.opacity(0.14) : Theme.surface)
+        }.buttonStyle(PressStyle())
     }
 }
 

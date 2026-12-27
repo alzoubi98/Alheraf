@@ -21,6 +21,7 @@ struct KitchenEditorView: View {
     @State private var preset: CameraPreset?
     @State private var message: String?
     @State private var showPlan = true
+    @State private var tab = 0
 
     private var color: UIColor { UIColor(Color(hex: materials.first(where: { $0.name == materialName })?.colorHex ?? "#C8A97E")) }
     private var camTarget: SCNVector3 {
@@ -37,6 +38,17 @@ struct KitchenEditorView: View {
             Form {
                 if let message { Section { Text(message).foregroundStyle(.red).font(.footnote) } }
 
+                if let u = design.units.first(where: { $0.id == selected }) { unitSection(u) }
+
+                Section {
+                    Picker("قسم التحرير", selection: $tab) {
+                        Text("الغرفة").tag(0); Text("الوحدات").tag(1); Text("المخطط والألواح").tag(2)
+                    }
+                    .pickerStyle(.segmented)
+                    .bareRow()
+                }
+
+                if tab == 0 {
                 Section("الغرفة") {
                     Picker("الشكل", selection: $shape) {
                         Text("مستقيم").tag(KitchenShape.straight); Text("حرف L").tag(KitchenShape.lShape)
@@ -75,8 +87,9 @@ struct KitchenEditorView: View {
                     Text("أعد الإنشاء بعد تعديل الفتحات ليتجنبها التصميم (الأبواب والأعمدة).").font(.caption).foregroundStyle(.secondary)
                 }
 
-                if let u = design.units.first(where: { $0.id == selected }) { unitSection(u) }
+                }
 
+                if tab == 1 {
                 Section("الوحدات (\(design.units.count))") {
                     ForEach(design.units) { u in
                         Button { selected = u.id } label: {
@@ -95,6 +108,9 @@ struct KitchenEditorView: View {
                     Picker("الخامة", selection: $materialName) { ForEach(materials) { Text($0.name).tag($0.name) } }
                 }
 
+                }
+
+                if tab == 2 {
                 SheetEstimateSection(project: project, cabinets: KitchenGenerator.cabinets(design))
 
                 Section("المخطط ثنائي الأبعاد") {
@@ -106,8 +122,10 @@ struct KitchenEditorView: View {
                         HStack { Text("الجدار \(c.wall + 1)"); Spacer(); Text("\(Units.num(c.length)) × \(Units.text(c.depth))").font(.footnote).monospacedDigit() }
                     }
                 }
+                }
             }.scrollDismissesKeyboard(.interactively)
         }
+        .hirfaScreen()
         .navigationTitle("تصميم المطابخ")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
@@ -137,7 +155,7 @@ struct KitchenEditorView: View {
             .frame(height: 300)
             .overlay(alignment: .bottom) {
                 Text("اسحب أي وحدة لتحريكها • اضغط للتحديد").font(.caption2).padding(5)
-                    .background(.ultraThinMaterial, in: Capsule()).padding(4)
+                    .background(Theme.surface.opacity(0.92), in: Capsule()).padding(6)
             }
     }
 

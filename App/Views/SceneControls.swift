@@ -30,8 +30,9 @@ struct SceneToolbar: View {
             } label: { Image(systemName: "camera.rotate") }
         }
         .padding(.horizontal)
-        .padding(.vertical, 6)
-        .background(.bar)
+        .padding(.vertical, 8)
+        .background(Theme.surface)
+        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
     }
 
     private func set(_ yaw: Float, _ pitch: Float) {

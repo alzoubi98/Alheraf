@@ -36,6 +36,7 @@ struct NewProjectView: View {
                     TextField("ملاحظات", text: $notes, axis: .vertical).lineLimit(2...5)
                 }
             }
+            .hirfaScreen()
             .navigationTitle("مشروع جديد")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
@@ -113,15 +114,20 @@ struct ProjectsListView: View {
 
             ForEach(filtered) { p in
                 NavigationLink { ProjectDetailView(project: p) } label: {
-                    HStack {
-                        Image(systemName: p.kind.icon).frame(width: 28)
-                        VStack(alignment: .leading) {
-                            Text(p.name).bold()
-                            Text("\(p.kind.arabicName)\(p.client.isEmpty ? "" : " • \(p.client)")").font(.caption).foregroundStyle(.secondary)
-                            Text(p.status.arabicName).font(.caption2).foregroundStyle(Theme.accent)
-                            DeadlineLabel(project: p)
+                    HStack(alignment: .top, spacing: 12) {
+                        IconTile(name: p.kind.icon)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(p.name).font(.headline)
+                            Text("\(p.kind.arabicName)\(p.client.isEmpty ? "" : " • \(p.client)")").font(.caption).foregroundStyle(Theme.inkSoft)
+                            StageBar(index: ProjectStatus.allCases.firstIndex(of: p.status) ?? 0, count: ProjectStatus.allCases.count)
+                            HStack {
+                                Text(p.status.arabicName).font(.caption2).foregroundStyle(Theme.accent)
+                                Spacer()
+                                DeadlineLabel(project: p)
+                            }
                         }
                     }
+                    .padding(.vertical, 4)
                 }
                 .swipeActions(edge: .trailing) {
                     Button { toDelete = p } label: { Label("حذف", systemImage: "trash") }.tint(.red)
@@ -134,8 +140,20 @@ struct ProjectsListView: View {
                 }
             }
         }
-        .overlay { if filtered.isEmpty { ContentUnavailableView("لا توجد مشاريع", systemImage: "folder") } }
+        .overlay {
+            if filtered.isEmpty {
+                ContentUnavailableView {
+                    Label("لا توجد مشاريع", systemImage: "folder")
+                } description: {
+                    Text(search.isEmpty && !showArchived ? "أنشئ مشروعك الأول من زر الإضافة." : "لا توجد نتائج مطابقة.")
+                } actions: {
+                    if search.isEmpty && !showArchived { Button("مشروع جديد") { showNew = true }.buttonStyle(.borderedProminent) }
+                }
+                .allowsHitTesting(search.isEmpty && !showArchived)
+            }
+        }
         .searchable(text: $search, prompt: "بحث")
+        .hirfaScreen()
         .navigationTitle("المشاريع")
         .toolbar { Button { showNew = true } label: { Image(systemName: "plus") } }
         .sheet(isPresented: $showNew) { NewProjectView() }
@@ -175,10 +193,11 @@ struct ProjectGate: View {
             }
             ForEach(projects) { p in
                 Button { selected = p } label: {
-                    HStack { Image(systemName: p.kind.icon).frame(width: 28); Text(p.name); Spacer(); Image(systemName: "chevron.left").font(.caption) }
+                    HStack(spacing: 12) { IconTile(name: p.kind.icon); Text(p.name).font(.body.weight(.medium)); Spacer(); Image(systemName: "chevron.forward").font(.caption).foregroundStyle(Theme.inkSoft) }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
             }
         }
+        .hirfaScreen()
         .navigationTitle(tool.title)
         .toolbar { Button { showNew = true } label: { Label("مشروع جديد", systemImage: "plus") } }
         .sheet(isPresented: $showNew) { NewProjectView(onCreate: { selected = $0 }) }
@@ -220,6 +239,14 @@ struct ProjectDetailView: View {
     var body: some View {
         Form {
             UnreadableDataWarning(project: project)
+            Section {
+                Readout(title: project.status.arabicName, value: money(project.summary.sellingPrice, project.currency),
+                        stats: [("النوع", project.kind.arabicName), ("التكلفة", money(project.summary.totalCost, project.currency))]) {
+                    StageBar(index: ProjectStatus.allCases.firstIndex(of: project.status) ?? 0, count: ProjectStatus.allCases.count,
+                             on: Theme.brass, off: Theme.onWalnut.opacity(0.18))
+                }
+                .bareRow()
+            }
             Section("البيانات") {
                 TextField("الاسم", text: $project.name)
                 Picker("النوع", selection: $project.kind) { ForEach(ProjectKind.allCases, id: \.self) { Text($0.arabicName).tag($0) } }
@@ -285,6 +312,7 @@ struct ProjectDetailView: View {
             .disabled(SyncStatus.shared.isBusy(project))
         }
         .onAppear { AssistantFocus.project = project.name }
+        .hirfaScreen()
         .navigationTitle(project.name)
         .onChange(of: photo) { _, item in
             Task {
@@ -345,6 +373,7 @@ struct CompareSheet: View {
                     else { Text("نقص \(NumberParser.format(r.shortage))").foregroundStyle(.red).font(.footnote) }
                 }
             }
+            .hirfaScreen()
             .navigationTitle("المقارنة بالمخزون")
             .toolbar { Button("إغلاق") { dismiss() } }
         }

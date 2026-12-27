@@ -40,6 +40,7 @@ struct CuttingView: View {
             actionsSection
             if !layouts.isEmpty || !unplaced.isEmpty { resultsSection }
         }
+        .hirfaScreen()
         .navigationTitle("تقطيع الألواح")
         .disabled(!loaded)
         .overlay { if !loaded { ProgressView("جارٍ تحديث التوزيع…") } }
@@ -117,13 +118,15 @@ struct CuttingView: View {
                 SheetSizeRows(layouts: layouts, currency: project.currency)
             }
             Section("النتائج") {
-                stat("إجمالي الألواح", "\(result.sheetsUsed)")
+                Readout(title: "إجمالي الألواح", value: "\(result.sheetsUsed)",
+                        stats: [("نسبة الهدر", "\(NumberParser.format(result.wastePercent, maxFractionDigits: 1))%"), ("تكلفة الألواح", money(result.totalCost, project.currency))]) {
+                    ProportionBar(parts: [("مستغلة", result.usedArea), ("متبقية", result.totalArea - result.usedArea)])
+                }
+                .bareRow()
                 stat("الألواح الجديدة", "\(result.newSheetsUsed)")
                 stat("من البقايا", "\(result.sheetsUsed - result.newSheetsUsed)")
                 stat("المساحة المستغلة", areaText(result.usedArea))
                 stat("المساحة المتبقية", areaText(result.totalArea - result.usedArea))
-                stat("نسبة الهدر", "\(NumberParser.format(result.wastePercent, maxFractionDigits: 1))%")
-                stat("تكلفة الألواح", money(result.totalCost, project.currency))
                 if !unplaced.isEmpty {
                     Text("قطع لا تتسع أو لا يوجد لوح بسماكتها: " + unplaced.map(\.name).joined(separator: "، ")).foregroundStyle(.red).font(.footnote)
                 }

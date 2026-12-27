@@ -82,3 +82,114 @@ struct PressStyle: ButtonStyle {
         configuration.label.contentShape(Rectangle()).opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
+
+extension View {
+    /// خلفية موحدة للقوائم والنماذج.
+    func hirfaScreen() -> some View {
+        scrollContentBackground(.hidden).background(Theme.canvas.ignoresSafeArea())
+    }
+    /// صف داخل قائمة يعرض لوحة مستقلة دون خلفية الصف الافتراضية.
+    func bareRow() -> some View {
+        listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
+    }
+}
+
+/// لوحة قراءة: رقم رئيسي كبير وأرقام مساندة على سطح الجوز.
+struct Readout<Extra: View>: View {
+    let title: String
+    let value: String
+    var stats: [(String, String)] = []
+    @ViewBuilder var extra: Extra
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline).opacity(0.75)
+                Text(value).font(.system(.largeTitle, design: .rounded).weight(.semibold)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(Theme.brass)
+            }
+            .accessibilityElement(children: .combine)
+            extra
+            if !stats.isEmpty {
+                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 10) {
+                    ForEach(Array(stats.enumerated()), id: \.offset) { _, s in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(s.1).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                            Text(s.0).font(.caption).opacity(0.7)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+        .foregroundStyle(Theme.onWalnut)
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.walnut, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+    }
+}
+
+extension Readout where Extra == EmptyView {
+    init(title: String, value: String, stats: [(String, String)] = []) {
+        self.init(title: title, value: value, stats: stats) { EmptyView() }
+    }
+}
+
+/// شريط نسب مع مفتاح.
+struct ProportionBar: View {
+    let parts: [(String, Double)]
+    private let shades: [Color] = [Theme.brass, Theme.onWalnut.opacity(0.85), Color(red: 0.66, green: 0.42, blue: 0.27), Theme.onWalnut.opacity(0.4)]
+
+    var body: some View {
+        let total = parts.reduce(0) { $0 + max(0, $1.1) }
+        if total > 0 {
+            VStack(alignment: .leading, spacing: 8) {
+                GeometryReader { geo in
+                    HStack(spacing: 2) {
+                        ForEach(Array(parts.enumerated()), id: \.offset) { i, p in
+                            if p.1 > 0 {
+                                shades[i % shades.count].frame(width: max(2, (geo.size.width - 6) * p.1 / total))
+                            }
+                        }
+                    }
+                }
+                .frame(height: 8).clipShape(Capsule())
+                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 4) {
+                    ForEach(Array(parts.enumerated()), id: \.offset) { i, p in
+                        if p.1 > 0 {
+                            HStack(spacing: 6) {
+                                Circle().fill(shades[i % shades.count]).frame(width: 8, height: 8)
+                                Text("\(p.0) \(Int((p.1 / total * 100).rounded()))%").font(.caption)
+                            }
+                        }
+                    }
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+/// مراحل المشروع.
+struct StageBar: View {
+    let index: Int
+    let count: Int
+    var on: Color = Theme.accent
+    var off: Color = Theme.line
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<count, id: \.self) { i in Capsule().fill(i <= index ? on : off).frame(height: 4) }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// أيقونة داخل مربع بحد دقيق، لصفوف القوائم.
+struct IconTile: View {
+    let name: String
+    var body: some View {
+        Image(systemName: name).font(.body).foregroundStyle(Theme.accent)
+            .frame(width: 40, height: 40).panel(Theme.canvas)
+            .accessibilityHidden(true)
+    }
+}

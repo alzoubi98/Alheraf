@@ -140,6 +140,7 @@ struct ProjectionsView: View {
                 ContentUnavailableView("لا يوجد تصميم", systemImage: "cabinet", description: Text("صمم خزانة أو مطبخاً أولاً"))
             }
         }
+        .hirfaScreen()
         .navigationTitle("المساقط")
         .sheet(item: $share) { ShareSheet(items: [$0.url]) }
     }

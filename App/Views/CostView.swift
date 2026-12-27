@@ -14,6 +14,13 @@ struct CostView: View {
 
     var body: some View {
         List {
+            Section {
+                Readout(title: "سعر البيع النهائي", value: money(summary.sellingPrice, project.currency),
+                        stats: [("إجمالي التكلفة", money(summary.totalCost, project.currency)), ("صافي الربح المتوقع", money(summary.netProfit, project.currency))]) {
+                    ProportionBar(parts: [("المواد", summary.materials), ("الإكسسوارات", summary.accessories), ("الأجور", summary.labor), ("أخرى", summary.other)])
+                }
+                .bareRow()
+            }
             Section("البنود (الأسعار محفوظة داخل المشروع)") {
                 ForEach($items) { $it in
                     VStack(alignment: .leading, spacing: 4) {
@@ -83,6 +90,7 @@ struct CostView: View {
                 }
             }
         }
+        .hirfaScreen()
         .navigationTitle("حساب التكاليف")
         .disabled(!loaded)
         .overlay { if !loaded { ProgressView("جارٍ تحديث التكاليف…") } }

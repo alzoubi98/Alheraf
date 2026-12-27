@@ -17,6 +17,7 @@ struct CabinetEditorView: View {
     @State private var restoring = false
     @State private var dragBase: Cabinet?
     @State private var shelfCount = 3
+    @State private var tab = 0
 
     // MARK: الألوان
     private var materialHex: String {
@@ -33,16 +34,30 @@ struct CabinetEditorView: View {
             Form {
                 issuesSection
                 selectionSection
-                dimensionsSection
-                if cabinet.hasBack { backSection }
-                SheetEstimateSection(project: project, cabinets: [cabinet])
-                layoutSection
-                hardwareSection
-                appearanceSection
-                partsSection
+                Section {
+                    Picker("قسم التحرير", selection: $tab) {
+                        Text("الأبعاد").tag(0); Text("الأقسام").tag(1); Text("المظهر").tag(2); Text("القطع").tag(3)
+                    }
+                    .pickerStyle(.segmented)
+                    .bareRow()
+                }
+                switch tab {
+                case 0:
+                    dimensionsSection
+                    if cabinet.hasBack { backSection }
+                case 1:
+                    layoutSection
+                case 2:
+                    hardwareSection
+                    appearanceSection
+                default:
+                    SheetEstimateSection(project: project, cabinets: [cabinet])
+                    partsSection
+                }
             }
             .scrollDismissesKeyboard(.interactively)
         }
+        .hirfaScreen()
         .navigationTitle("تصميم الخزائن")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
@@ -70,7 +85,8 @@ struct CabinetEditorView: View {
             .frame(height: 320)
             .overlay(alignment: .bottom) {
                 Text("اسحب العنصر لتعديله • الفراغ للتدوير • إصبعان للتحريك • اقرص للتكبير")
-                    .font(.caption2).padding(5).background(.ultraThinMaterial, in: Capsule()).padding(4)
+                    .font(.caption2).foregroundStyle(Theme.ink).padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Theme.surface.opacity(0.92), in: Capsule()).padding(6)
             }
     }
 

@@ -19,8 +19,10 @@ struct InventoryView: View {
     var body: some View {
         List {
             Section {
-                HStack { Text("قيمة المخزون"); Spacer(); Text(totalValueText).bold() }
                 let low = InventoryLogic.lowStock(items.map(\.entry))
+                Readout(title: "قيمة المخزون", value: totalValueText,
+                        stats: [("عدد المواد", "\(items.count)"), ("مواد منخفضة", "\(low.count)")])
+                    .bareRow()
                 if !low.isEmpty {
                     Label("مواد منخفضة: " + low.map(\.name).joined(separator: "، "), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote)
                 }
@@ -31,16 +33,21 @@ struct InventoryView: View {
             }
             Section("المواد") {
                 ForEach(items) { it in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(it.name).bold()
-                            if it.entry.isLow { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
-                            Spacer()
-                            Text("\(NumberParser.format(it.quantity)) \(it.unitName)").monospacedDigit()
+                    HStack(spacing: 12) {
+                        Capsule().fill(it.entry.isLow ? Color.orange : Theme.accent.opacity(0.35)).frame(width: 4)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(it.name).font(.body.weight(.semibold))
+                            Text("\(it.type) • \(Units.num(it.length))×\(Units.num(it.width))×\(Units.text(it.thickness)) • \(money(it.unitPrice, Prefs.currency))")
+                                .font(.caption).foregroundStyle(Theme.inkSoft)
                         }
-                        Text("\(it.type) • \(Units.num(it.length))×\(Units.num(it.width))×\(Units.text(it.thickness)) • \(money(it.unitPrice, Prefs.currency))")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(NumberParser.format(it.quantity)).font(.title3.weight(.semibold)).monospacedDigit()
+                                .foregroundStyle(it.entry.isLow ? Color.orange : Theme.ink)
+                            Text(it.entry.isLow ? "\(it.unitName) • منخفض" : it.unitName).font(.caption2).foregroundStyle(Theme.inkSoft)
+                        }
                     }
+                    .accessibilityElement(children: .combine)
                     .swipeActions(edge: .leading) {
                         Button { adjust = (it, true) } label: { Label("إضافة", systemImage: "plus") }.tint(.green)
                         Button { adjust = (it, false) } label: { Label("صرف", systemImage: "minus") }.tint(.orange)
@@ -70,6 +77,7 @@ struct InventoryView: View {
             }
         }
         .overlay { if items.isEmpty && offcuts.isEmpty { ContentUnavailableView("المخزون فارغ", systemImage: "shippingbox", description: Text("أضف المواد المتوفرة لديك")) } }
+        .hirfaScreen()
         .navigationTitle("المخزون")
         .toolbar { Button { showNew = true } label: { Image(systemName: "plus") } }
         .sheet(isPresented: $showNew) { ItemForm(item: nil) }
@@ -111,6 +119,7 @@ struct ItemForm: View {
                 TextField("المورد", text: $supplier)
                 TextField("ملاحظات", text: $notes, axis: .vertical)
             }
+            .hirfaScreen()
             .navigationTitle(item == nil ? "مادة جديدة" : "تعديل مادة")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
@@ -153,6 +162,7 @@ struct AdjustForm: View {
                 TextField(isAdd ? "سبب الإضافة (شراء...)" : "سبب الصرف", text: $reason)
                 if let error { Text(error).foregroundStyle(.red) }
             }
+            .hirfaScreen()
             .navigationTitle(isAdd ? "إضافة كمية" : "صرف كمية")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
@@ -183,7 +193,8 @@ struct MaterialsView: View {
             ForEach(materials) { m in
                 NavigationLink { MaterialForm(material: m) } label: {
                     HStack {
-                        Circle().fill(Color(hex: m.colorHex)).frame(width: 24, height: 24)
+                        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(hex: m.colorHex)).frame(width: 44, height: 44)
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.line))
                         VStack(alignment: .leading) {
                             Text(m.name).bold()
                             Text("\(Units.text(m.thickness)) • \(money(m.price, Prefs.currency))").font(.caption).foregroundStyle(.secondary)
@@ -192,6 +203,7 @@ struct MaterialsView: View {
                 }
             }.onDelete { for i in $0 { ctx.delete(materials[i]) }; try? ctx.save() }
         }
+        .hirfaScreen()
         .navigationTitle("الخامات")
         .toolbar { Button { let m = MaterialRecord(name: "خامة جديدة", colorHex: "#C8A97E"); ctx.insert(m); try? ctx.save() } label: { Image(systemName: "plus") } }
     }
@@ -213,6 +225,7 @@ struct MaterialForm: View {
             }
             TextField("المورد", text: $material.supplier)
         }
+        .hirfaScreen()
         .navigationTitle(material.name)
         .onAppear { color = Color(hex: material.colorHex) }
     }

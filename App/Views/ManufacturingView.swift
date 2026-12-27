@@ -118,6 +118,7 @@ struct ManufacturingView: View {
                     }
                 }
             }
+            .hirfaScreen()
             .navigationTitle("اختر الوحدة")
         } else if let c = project.cabinet {
             ManufacturingList(cabinet: c, grain: grain(c.materialName), materialName: c.materialName)
@@ -135,15 +136,13 @@ struct ManufacturingList: View {
     var body: some View {
         let plan = ManufacturingPlan.make(cabinet)
         List {
-            Section("الملخص") {
-                row("الخامة", materialName)
-                row("اتجاه العروق", grain)
-                row("المفصلات", "\(plan.hingeCount)")
-                row("أزواج سكك الأدراج", "\(plan.slidePairs)")
-                row("حوامل الرفوف", "\(plan.shelfPins)")
-                row("المقابض", "\(plan.handleCount)")
-                row("براغي/ثقوب التجميع", "\(screwCount(plan))")
-                row("طول شريط التلبيس", "\(NumberParser.format(plan.bandingLength / 1000, maxFractionDigits: 2)) م")
+            Section {
+                Readout(title: "الخامة • العروق \(grain)", value: materialName, stats: [
+                    ("المفصلات", "\(plan.hingeCount)"), ("أزواج سكك الأدراج", "\(plan.slidePairs)"),
+                    ("حوامل الرفوف", "\(plan.shelfPins)"), ("المقابض", "\(plan.handleCount)"),
+                    ("براغي/ثقوب التجميع", "\(screwCount(plan))"),
+                    ("طول شريط التلبيس", "\(NumberParser.format(plan.bandingLength / 1000, maxFractionDigits: 2)) م")])
+                .bareRow()
             }
             Section("القطع والرسومات") {
                 ForEach(plan.panels) { p in
@@ -164,15 +163,13 @@ struct ManufacturingList: View {
                 NavigationLink { ExplodedView(cabinet: cabinet) } label: { Label("عرض التفكيك ثلاثي الأبعاد", systemImage: "cube.transparent") }
             }
         }
+        .hirfaScreen()
         .navigationTitle("تعليمات التصنيع")
         .navigationBarTitleDisplayMode(.inline)
     }
 
     private func screwCount(_ plan: ManufacturingPlan) -> Int {
         plan.panels.reduce(0) { total, p in total + p.holes.filter { $0.kind == .assembly }.count * p.quantity }
-    }
-    private func row(_ a: String, _ b: String) -> some View {
-        HStack { Text(a); Spacer(); Text(b).foregroundStyle(.secondary) }
     }
     private func steps(_ list: [String]) -> some View {
         ForEach(Array(list.enumerated()), id: \.offset) { i, t in
@@ -213,6 +210,7 @@ struct PanelDetail: View {
                 }
             }
         }
+        .hirfaScreen()
         .navigationTitle(panel.name)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -235,6 +233,7 @@ struct ExplodedView: View {
                 Text("مفكك")
             }.padding()
         }
+        .hirfaScreen()
         .navigationTitle("التفكيك")
         .onAppear(perform: rebuild)
         .onChange(of: options) { _, _ in rebuild() }
