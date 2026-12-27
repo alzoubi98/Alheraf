@@ -18,6 +18,8 @@ struct CabinetEditorView: View {
     @State private var dragBase: Cabinet?
     @State private var shelfCount = 3
     @State private var tab = 0
+    @State private var expanded = false
+    @AppStorage("sceneWood") private var wood = true
 
     // MARK: الألوان
     private var materialHex: String {
@@ -31,6 +33,7 @@ struct CabinetEditorView: View {
             viewport
             SceneToolbar(mode: $options.mode, showDims: $options.showDims, preset: $preset,
                          canUndo: history.canUndo, canRedo: history.canRedo, undo: undo, redo: redo)
+            if !expanded {
             Form {
                 issuesSection
                 selectionSection
@@ -56,6 +59,7 @@ struct CabinetEditorView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            }
         }
         .hirfaScreen()
         .navigationTitle("تصميم الخزائن")
@@ -66,7 +70,11 @@ struct CabinetEditorView: View {
             try? ctx.save()
         }
         .onChange(of: cabinet) { old, _ in changed(from: old) }
-        .onChange(of: options) { _, _ in rebuild() }
+        .onChange(of: options) { old, new in
+            rebuild()
+            if new.mode == .open && old.mode != .open { SceneBuilder.animateOpening(in: scene) }
+        }
+        .onChange(of: wood) { _, v in options.wood = v }
         .onChange(of: materialHex) { _, _ in rebuild() }
     }
 
@@ -76,18 +84,25 @@ struct CabinetEditorView: View {
             draggablePrefixes: ["shelf:", "divider:", "drawer:", "door:"],
             plane: .frontal,
             target: SCNVector3(0, Float(cabinet.height) / 2000, 0),
-            distance: Float(max(cabinet.height, cabinet.width)) / 1000 * 2,
+            distance: Float(max(cabinet.height, cabinet.width)) / 1000 * 1.9,
             preset: preset,
             onDragStart: { name in dragBase = cabinet; options.selected = name },
             onDrag: handleDrag,
             onDragEnd: endDrag,
             onTapNode: { options.selected = $0 })
-            .frame(height: 320)
-            .overlay(alignment: .bottom) {
-                Text("اسحب العنصر لتعديله • الفراغ للتدوير • إصبعان للتحريك • اقرص للتكبير")
-                    .font(.caption2).foregroundStyle(Theme.ink).padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Theme.surface.opacity(0.92), in: Capsule()).padding(6)
-            }
+            .sceneViewport(expanded: $expanded, wood: $wood, preset: $preset, height: 340,
+                           hint: "اسحب العنصر لتعديله • اسحب الفراغ للتدوير • إصبعان للتحريك • اقرص للتكبير",
+                           selection: selectionTitle)
+    }
+
+    private var selectionTitle: String? {
+        switch options.selected?.split(separator: ":").first {
+        case "shelf": return "رف"
+        case "divider": return "قاطع"
+        case "drawer": return "درج"
+        case "door": return "باب"
+        default: return nil
+        }
     }
 
     // MARK: الأقسام
@@ -411,6 +426,7 @@ struct CabinetEditorView: View {
         cabinet = project.cabinet ?? Cabinet(name: project.name)
         shelfCount = cabinet.sections.first?.shelves.count ?? 0
         loaded = true
+        options.wood = wood
         rebuild()
     }
 

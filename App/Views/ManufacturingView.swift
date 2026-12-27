@@ -220,6 +220,7 @@ struct ExplodedView: View {
     let cabinet: Cabinet
     @State private var scene = SceneBuilder.baseScene()
     @State private var options = SceneOptions(mode: .exterior, showDims: false, explode: 0.7)
+    @AppStorage("sceneWood") private var wood = true
 
     var body: some View {
         VStack {
@@ -240,6 +241,7 @@ struct ExplodedView: View {
     }
 
     private func rebuild() {
+        options.wood = wood
         let c = UIColor(Color(hex: cabinet.bodyColorHex ?? "#C8A97E"))
         SceneBuilder.replaceRoot(in: scene, with: SceneBuilder.cabinetNode(cabinet, color: c, front: c.shaded(0.93), options: options))
     }

@@ -30,6 +30,7 @@ struct EditableSceneView: UIViewRepresentable {
         v.scene = scene
         v.allowsCameraControl = false
         v.antialiasingMode = .multisampling4X
+        v.preferredFramesPerSecond = 60
         v.backgroundColor = .clear
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
         pan.maximumNumberOfTouches = 1
@@ -48,6 +49,7 @@ struct EditableSceneView: UIViewRepresentable {
 
     func updateUIView(_ v: SCNView, context: Context) {
         if v.scene !== scene { v.scene = scene }
+        SceneBuilder.applyBackdrop(scene, dark: context.environment.colorScheme == .dark)
         context.coordinator.parent = self
         context.coordinator.sync()
     }

@@ -48,11 +48,14 @@ final class ScreenshotTests: XCTestCase {
             for (n, tab) in [("b", "الأقسام"), ("c", "المظهر"), ("d", "القطع")] {
                 if self.tapIfPresent(app.buttons[tab].firstMatch) { self.snap("20\(n)-cabinet") }
             }
+            if self.tapIfPresent(app.buttons["مفتوح"].firstMatch) { sleep(1); self.snap("20e-cabinet-open") }
+            if self.tapIfPresent(app.buttons["ملء الشاشة"].firstMatch) { self.snap("20f-cabinet-full") }
         }
         screen("21-kitchen", "تصميم المطابخ", project: "مطبخ") { app in
             for (n, tab) in [("b", "الوحدات"), ("c", "المخطط والألواح")] {
                 if self.tapIfPresent(app.buttons[tab].firstMatch) { self.snap("21\(n)-kitchen") }
             }
+            if self.tapIfPresent(app.buttons["ملء الشاشة"].firstMatch) { self.snap("21d-kitchen-full") }
         }
         screen("22-cutting", "تقطيع الألواح", project: "خزانة")
         screen("23-cost", "حساب التكاليف", project: "خزانة")

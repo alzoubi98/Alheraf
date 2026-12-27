@@ -22,6 +22,8 @@ struct KitchenEditorView: View {
     @State private var message: String?
     @State private var showPlan = true
     @State private var tab = 0
+    @State private var expanded = false
+    @AppStorage("sceneWood") private var wood = true
 
     private var color: UIColor { UIColor(Color(hex: materials.first(where: { $0.name == materialName })?.colorHex ?? "#C8A97E")) }
     private var camTarget: SCNVector3 {
@@ -35,6 +37,7 @@ struct KitchenEditorView: View {
             SceneToolbar(mode: $options.mode, showDims: $options.showDims, preset: $preset,
                          canUndo: history.canUndo, canRedo: history.canRedo, undo: undo, redo: redo)
 
+            if !expanded {
             Form {
                 if let message { Section { Text(message).foregroundStyle(.red).font(.footnote) } }
 
@@ -124,6 +127,7 @@ struct KitchenEditorView: View {
                 }
                 }
             }.scrollDismissesKeyboard(.interactively)
+            }
         }
         .hirfaScreen()
         .navigationTitle("تصميم المطابخ")
@@ -134,7 +138,11 @@ struct KitchenEditorView: View {
             try? ctx.save()
         }
         .onChange(of: design) { old, _ in changed(from: old) }
-        .onChange(of: options) { _, _ in rebuild() }
+        .onChange(of: options) { old, new in
+            rebuild()
+            if new.mode == .open && old.mode != .open { SceneBuilder.animateOpening(in: scene) }
+        }
+        .onChange(of: wood) { _, v in options.wood = v }
         .onChange(of: selected) { _, id in options.selected = id.map { "unit:\($0.uuidString)" } }
         .onChange(of: materialName) { _, _ in rebuild() }
         .onChange(of: shape) { _, s in design.shape = s }
@@ -152,11 +160,9 @@ struct KitchenEditorView: View {
                           onTapNode: { name in
                               if let n = name, n.hasPrefix("unit:") { selected = UUID(uuidString: String(n.dropFirst(5))) } else { selected = nil }
                           })
-            .frame(height: 300)
-            .overlay(alignment: .bottom) {
-                Text("اسحب أي وحدة لتحريكها • اضغط للتحديد").font(.caption2).padding(5)
-                    .background(Theme.surface.opacity(0.92), in: Capsule()).padding(6)
-            }
+            .sceneViewport(expanded: $expanded, wood: $wood, preset: $preset, height: 320,
+                           hint: "اسحب أي وحدة لتحريكها • اضغط للتحديد • اسحب الفراغ للتدوير • اقرص للتكبير",
+                           selection: design.units.first { $0.id == selected }?.name)
     }
 
     private func changed(from old: KitchenDesign) {
@@ -257,12 +263,13 @@ struct KitchenEditorView: View {
         if let k = project.kitchen { design = k; shape = k.shape }
         if let m = materials.first { materialName = m.name }
         loaded = true
+        options.wood = wood
         rebuild()
     }
     private func save() { if loaded { project.kitchen = design } }
     private func rebuild() {
         guard loaded else { return }
-        SceneBuilder.replaceRoot(in: scene, with: SceneBuilder.kitchenNode(design, color: color, front: color.shaded(0.93), counter: .darkGray, options: options))
+        SceneBuilder.replaceRoot(in: scene, with: SceneBuilder.kitchenNode(design, color: color, front: color.shaded(0.93), counter: UIColor(white: 0.27, alpha: 1), options: options))
     }
 }
 

@@ -394,7 +394,7 @@ enum PDFReport {
             SceneBuilder.replaceRoot(in: scene, with: SceneBuilder.cabinetNode(c, color: color, front: color.shaded(0.93), options: SceneOptions()))
             target = SCNVector3(0, Float(c.height) / 2000, 0); dist = Float(max(c.height, c.width)) / 1000 * 1.9
         } else if let k = p.kitchen {
-            SceneBuilder.replaceRoot(in: scene, with: SceneBuilder.kitchenNode(k, color: color, front: color.shaded(0.93), counter: .darkGray, options: SceneOptions()))
+            SceneBuilder.replaceRoot(in: scene, with: SceneBuilder.kitchenNode(k, color: color, front: color.shaded(0.93), counter: UIColor(white: 0.27, alpha: 1), options: SceneOptions()))
             target = SCNVector3(Float(k.room.wall1Length) / 2000, 0.6, Float(max(k.room.wall2Length, k.room.width, 2000)) / 4000)
             dist = Float(max(k.room.wall1Length, k.room.wall2Length, 3000)) / 1000 * 1.5
         } else { return nil }
