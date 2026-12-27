@@ -185,8 +185,7 @@ struct PanelDetail: View {
 
     var body: some View {
         List {
-            Image(uiImage: PanelRenderer.image(panel)).resizable().scaledToFit()
-                .environment(\.layoutDirection, .leftToRight)
+            ZoomableImage(image: PanelRenderer.image(panel))
             Section("القطعة") {
                 Text("\(Units.num(panel.width)) × \(Units.num(panel.height)) × \(Units.text(panel.thickness))")
                 Text("الخامة: \(materialName) • العروق: \(grain) • العدد: \(panel.quantity)")

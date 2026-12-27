@@ -119,8 +119,7 @@ struct DoorCalcView: View {
                 ResultRow(title: "قاعدة المفصلة من الحافة الأمامية", value: mm(DoorCalculator.plateFromFront))
             }
             Section("رسم الباب") {
-                Image(uiImage: PanelRenderer.image(panel(d))).resizable().scaledToFit()
-                    .environment(\.layoutDirection, .leftToRight)
+                ZoomableImage(image: PanelRenderer.image(panel(d)))
             }
         } else {
             Text("المقاسات غير صالحة لباب.").foregroundStyle(.red)

@@ -117,7 +117,7 @@ struct KitchenEditorView: View {
                 SheetEstimateSection(project: project, cabinets: KitchenGenerator.cabinets(design))
 
                 Section("المخطط ثنائي الأبعاد") {
-                    KitchenPlan(design: design, selected: selected).frame(height: 200)
+                    KitchenPlan(design: design, selected: selected).frame(height: 200).zoomable(aspect: 1.6)
                 }
 
                 Section("أسطح العمل") {

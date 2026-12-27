@@ -128,8 +128,7 @@ struct ProjectionsView: View {
                     }
                     Toggle("إظهار الأبواب وواجهات الأدراج", isOn: $fronts)
                     ForEach(ProjectionView.allCases, id: \.self) { v in
-                        Image(uiImage: DrawingExport.image(c, view: v, fronts: fronts)).resizable().scaledToFit()
-                            .environment(\.layoutDirection, .leftToRight)
+                        ZoomableImage(image: DrawingExport.image(c, view: v, fronts: fronts))
                     }
                     Button {
                         share = DrawingExport.file(DrawingExport.projectionsPDF(c, fronts: fronts), name: "projections.pdf").map(SharedFile.init)

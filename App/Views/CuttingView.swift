@@ -141,6 +141,7 @@ struct CuttingView: View {
                 Section("اللوح \(layout.id)\(layout.sheet.offcutID == nil ? "" : " (بقية)") — \(layout.sheet.label ?? "") \(Units.text(layout.sheet.thickness)) — استغلال \(NumberParser.format(100 - layout.wastePercent, maxFractionDigits: 1))%") {
                     SheetPreview(layout: layout)
                         .frame(height: 220)
+                        .zoomable(aspect: 1.6)
                     ForEach(layout.placements) { pl in
                         HStack {
                             Text("\(pl.cutOrder)").font(.caption.bold()).frame(width: 24)

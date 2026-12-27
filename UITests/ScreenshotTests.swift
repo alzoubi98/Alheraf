@@ -37,7 +37,7 @@ final class ScreenshotTests: XCTestCase {
         app.terminate()
 
         // أدوات لا تحتاج مشروعاً
-        for (id, title) in [("10-calc", "حاسبة النجارة"), ("11-shop", "حاسبات الورشة"), ("12-drawer", "حاسبة الأدراج"),
+        for (id, title) in [("10-calc", "حاسبة النجارة"), ("19-division", "تقسيم المسافات"), ("11-shop", "حاسبات الورشة"), ("12-drawer", "حاسبة الأدراج"),
                             ("13-door", "الأبواب والمفصلات"), ("14-inventory", "إدارة المخزون"), ("15-materials", "الخامات"),
                             ("16-assistant", "النجار الصغير"), ("17-settings", "الإعدادات"), ("18-projects", "كل المشاريع")] {
             screen(id, title)

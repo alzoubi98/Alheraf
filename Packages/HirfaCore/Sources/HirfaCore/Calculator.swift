@@ -110,3 +110,11 @@ public enum WoodworkMath {
     /// زاوية القص لتشكيل زاوية داخلية معينة بين قطعتين متماثلتين (مثلاً 90° → 45°).
     public static func miterAngle(forCornerDegrees corner: Double) -> Double { corner / 2 }
 }
+
+public enum DivisionLayout {
+    /// بعد بداية كل قاطع عن طرف البداية.
+    public static func dividerStarts(count: Int, section: Double, dividerThickness: Double) -> [Double] {
+        guard count > 1 else { return [] }
+        return (1..<count).map { Double($0) * section + Double($0 - 1) * dividerThickness }
+    }
+}

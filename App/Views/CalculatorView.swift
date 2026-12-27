@@ -6,13 +6,13 @@ struct CalculatorView: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("", selection: $mode) {
-                Text("حاسبة").tag(0); Text("مساحة/حجم").tag(1); Text("ألواح").tag(2); Text("تقسيم/زوايا").tag(3)
+                Text("حاسبة").tag(0); Text("مساحة/حجم").tag(1); Text("ألواح").tag(2); Text("زوايا").tag(3)
             }.pickerStyle(.segmented).padding()
             switch mode {
             case 0: BasicCalc()
             case 1: ShapeCalc()
             case 2: SheetCalc()
-            default: DivisionCalc()
+            default: AngleCalc()
             }
         }
         .hirfaScreen()
@@ -145,23 +145,12 @@ private struct SheetCalc: View {
     private func row(_ a: String, _ b: String) -> some View { HStack { Text(a); Spacer(); Text(b).monospacedDigit() } }
 }
 
-private struct DivisionCalc: View {
-    @State private var total = 1000.0
-    @State private var count = 3
-    @State private var divider = 18.0
+private struct AngleCalc: View {
     @State private var width = 100.0
     @State private var angle = 45.0
     @State private var corner = 90.0
     var body: some View {
         Form {
-            Section("تقسيم مسافة بقواطع") {
-                NumberField(title: "المسافة الكلية", value: $total, unit: "mm")
-                IntField(title: "عدد الأقسام", value: $count, range: 1...50)
-                NumberField(title: "سماكة القاطع", value: $divider, unit: "mm")
-                if let w = WoodworkMath.equalDivisions(total: total, count: count, dividerThickness: divider) {
-                    HStack { Text("عرض القسم الصافي"); Spacer(); Text(Units.text(w)).monospacedDigit() }
-                } else { Text("المسافة لا تكفي").foregroundStyle(.red) }
-            }
             Section("زوايا القص") {
                 NumberField(title: "الزاوية بين القطعتين", value: $corner, unit: "°")
                 HStack { Text("زاوية القص لكل قطعة"); Spacer(); Text("\(NumberParser.format(WoodworkMath.miterAngle(forCornerDegrees: corner)))°") }

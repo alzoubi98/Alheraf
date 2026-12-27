@@ -3,12 +3,13 @@ import SwiftData
 import HirfaCore
 
 enum Tool: String, Hashable, CaseIterable, Identifiable {
-    case assistant, calculator, shopCalc, drawerCalc, doorCalc, cutting, cabinet, kitchen, manufacturing, drawing, cost, inventory, reports, materials, settings
+    case assistant, calculator, division, shopCalc, drawerCalc, doorCalc, cutting, cabinet, kitchen, manufacturing, drawing, cost, inventory, reports, materials, settings
     var id: String { rawValue }
     var title: String {
         switch self {
         case .assistant: return "النجار الصغير"
         case .calculator: return "حاسبة النجارة"
+        case .division: return "تقسيم المسافات"
         case .shopCalc: return "حاسبات الورشة"
         case .drawerCalc: return "حاسبة الأدراج"
         case .doorCalc: return "الأبواب والمفصلات"
@@ -28,6 +29,7 @@ enum Tool: String, Hashable, CaseIterable, Identifiable {
         switch self {
         case .assistant: return "sparkles"
         case .calculator: return "plusminus.circle"
+        case .division: return "rectangle.split.3x1"
         case .shopCalc: return "ruler"
         case .drawerCalc: return "tray.2"
         case .doorCalc: return "door.left.hand.closed"
@@ -80,6 +82,7 @@ struct ToolDestination: View {
         switch tool {
         case .assistant: AssistantView()
         case .calculator: CalculatorView()
+        case .division: DivisionView()
         case .shopCalc: ShopCalcView()
         case .drawerCalc: DrawerCalcView()
         case .doorCalc: DoorCalcView()
@@ -112,7 +115,7 @@ struct HomeView: View {
                 }
                 ledger
                 design
-                toolList("حاسبات الورشة", [.calculator, .shopCalc, .drawerCalc, .doorCalc])
+                toolList("حاسبات الورشة", [.division, .calculator, .shopCalc, .drawerCalc, .doorCalc])
                 toolList("الإدارة", [.cost, .inventory, .materials, .reports, .assistant, .settings])
                 recent
             }
