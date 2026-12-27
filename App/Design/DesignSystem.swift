@@ -210,8 +210,8 @@ private struct AssistantToolbar: ViewModifier {
     @Environment(\.openAssistant) private var open
     func body(content: Content) -> some View {
         content.toolbar {
-            if enabled, let open {
-                ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .primaryAction) {
+                if enabled, let open {
                     Button { open() } label: { Image(systemName: Tool.assistant.icon) }
                         .accessibilityLabel("النجار الصغير")
                 }

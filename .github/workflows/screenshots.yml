@@ -1,7 +1,6 @@
 name: Screenshots
 on:
-  push:
-    branches: ['redesign/**']
+  # يدوي فقط: محاكي macOS يستهلك دقائق Actions بسرعة
   workflow_dispatch:
 permissions:
   contents: write
